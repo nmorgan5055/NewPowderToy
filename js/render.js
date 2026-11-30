@@ -1,4 +1,4 @@
-import { ELEMENTS as EL, ST, R } from './elements.js';
+import { ELEMENTS as EL, E, ST, R } from './elements.js';
 
 const BG = [12, 13, 18];
 const pack = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
@@ -35,7 +35,7 @@ for (let k = 0; k < LUT_SIZE; k++) {
 }
 
 export function render(world, buf, heatView) {
-  const { type, temp, life, ctype, shade } = world;
+  const { type, temp, life, spark, ctype, shade } = world;
   const n = world.w * world.h;
 
   if (heatView) {
@@ -58,9 +58,18 @@ export function render(world, buf, heatView) {
     switch (d.render) {
       case R.FIRE: {
         const f = Math.min(1, life[i] / 30);
-        r = 255;
-        g = 50 + f * 175 + v;
-        b = 15 + f * f * 70;
+        const bc = ctype[i] ? EL[ctype[i]].burnColor : null;
+        if (bc) {
+          // Flame coloured by its fuel: blue methane/hydrogen, white magnesium, yellow sodium.
+          const a = 0.35 + 0.65 * f;
+          r = BG[0] + (bc[0] - BG[0]) * a;
+          g = BG[1] + (bc[1] - BG[1]) * a + v;
+          b = BG[2] + (bc[2] - BG[2]) * a;
+        } else {
+          r = 255;
+          g = 50 + f * 175 + v;
+          b = 15 + f * f * 70;
+        }
         break;
       }
       case R.FADE: {
@@ -71,8 +80,8 @@ export function render(world, buf, heatView) {
         break;
       }
       case R.CONDUCTOR:
-        if (life[i] > 0) {
-          const f = life[i] / 4;
+        if (spark[i] > 0) {
+          const f = spark[i] / 4;
           r += (255 - r) * f; g += (250 - g) * f; b += (170 - b) * f;
         }
         break;
@@ -80,6 +89,13 @@ export function render(world, buf, heatView) {
         if (ctype[i] > 0) {
           const f = Math.min(1, ctype[i] / 8);
           r += (255 - r) * f; g += (238 - g) * f; b += (160 - b) * f;
+        }
+        break;
+      case R.MOLTEN:
+        // Molten metal, salt, glass... take the colour of what melted; rock lava keeps its own.
+        if (ctype[i] && ctype[i] !== E.STONE) {
+          const mc = EL[ctype[i]].color;
+          r = mc[0] + v; g = mc[1] + v; b = mc[2] + v;
         }
         break;
       case R.CLONE:
@@ -90,12 +106,24 @@ export function render(world, buf, heatView) {
         break;
     }
 
-    // Burning particles flicker orange.
+    // Real gases are mostly invisible; draw them faintly.
+    if (d.alpha) {
+      r = BG[0] + (r - BG[0]) * d.alpha;
+      g = BG[1] + (g - BG[1]) * d.alpha;
+      b = BG[2] + (b - BG[2]) * d.alpha;
+    }
+
+    // Burning particles flicker (orange, or their own flame colour: white for Mg, yellow for Na).
     if (d.flammable && life[i] > 0) {
       const fl = Math.random();
-      r += (255 - r) * 0.7;
-      g += (90 + fl * 110 - g) * 0.7;
-      b += (20 - b) * 0.7;
+      if (d.burnColor) {
+        const bc = d.burnColor;
+        r += (bc[0] - r) * 0.85; g += (bc[1] * (0.85 + fl * 0.15) - g) * 0.85; b += (bc[2] - b) * 0.85;
+      } else {
+        r += (255 - r) * 0.7;
+        g += (90 + fl * 110 - g) * 0.7;
+        b += (20 - b) * 0.7;
+      }
     }
 
     // Anything solid or liquid glows when very hot.

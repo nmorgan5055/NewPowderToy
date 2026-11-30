@@ -50,8 +50,12 @@ const rgb = (c) => `rgb(${c[0]} ${c[1]} ${c[2]})`;
 
 function itemsFor(cat) {
   if (cat === 'tools') return TOOLS.map((t) => ({ kind: 'tool', id: t.id, name: t.name, color: t.color, desc: t.desc }));
-  return EL.filter((d) => d.cat === cat || d.also?.includes(cat))
-    .map((d) => ({ kind: 'el', id: d.id, name: d.name, color: d.color, desc: d.desc }));
+  const c = CATEGORIES.find((k) => k.id === cat);
+  return c.items.map((id) => {
+    const d = EL[id];
+    const desc = d.formula ? `${d.formula}. ${d.desc}` : d.desc;
+    return { kind: 'el', id, name: d.name, color: d.color, desc };
+  });
 }
 
 function selectedName() {
@@ -117,8 +121,8 @@ function applyBrush(x, y, erase) {
   const s = state.selected;
   if (erase || (s.kind === 'tool' && s.id === 'erase')) return world.erase(x, y, r);
   if (s.kind === 'el') return world.paint(x, y, r, s.id, state.replace);
-  if (s.id === 'heat') return world.heat(x, y, r, 12);
-  if (s.id === 'cool') return world.heat(x, y, r, -12);
+  if (s.id === 'heat') return world.heat(x, y, r, 20);
+  if (s.id === 'cool') return world.heat(x, y, r, -20);
   if (s.id === 'spark') return world.spark(x, y, r);
 }
 
@@ -348,6 +352,7 @@ function hoverInfo() {
   const t = world.type[i];
   let name = EL[t].name;
   if (t === E.LAVA && world.ctype[i] && world.ctype[i] !== E.STONE) name = `Molten ${EL[world.ctype[i]].name.toLowerCase()}`;
+  else if (t && EL[t].formula) name += ` (${EL[t].formula})`;
   if (t === E.CLONE && world.ctype[i]) name = `Cloner (${EL[world.ctype[i]].name})`;
   if (EL[t].flammable && world.life[i] > 0) name += ' (burning)';
   infoEl.innerHTML = `<b>${name}</b> · ${Math.round(world.temp[i])}°C · ${pointer.x}, ${pointer.y}`;
