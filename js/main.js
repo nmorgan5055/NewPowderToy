@@ -1,4 +1,4 @@
-import { ELEMENTS as EL, E, CATEGORIES, TOOLS, AMBIENT, BY_Z } from './elements.js';
+import { ELEMENTS as EL, E, CATEGORIES, TOOLS, AMBIENT, BY_Z, ISOTOPES, formatDuration } from './elements.js';
 import { nameOf, formulaOf, colorOf, materialOf } from './chem.js';
 import { World } from './sim.js';
 import { render, drawBrush, brushOutline } from './render.js';
@@ -19,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   paused: false,
   stepOnce: false,
-  speed: 1,
+  rateIndex: 0,
   heatView: false,
   brush: 4,
   replace: false,
@@ -194,8 +194,8 @@ function applyBrush(x, y, erase) {
   const s = state.selected;
   if (erase || (s.kind === 'tool' && s.id === 'erase')) return world.erase(x, y, r);
   if (s.kind === 'el') return world.paint(x, y, r, s.id, state.replace, s.sub, s.sub2);
-  if (s.id === 'heat') return world.heat(x, y, r, 20);
-  if (s.id === 'cool') return world.heat(x, y, r, -20);
+  if (s.id === 'heat') return world.heat(x, y, r, 5); // ≈300 °C per second of brushing
+  if (s.id === 'cool') return world.heat(x, y, r, -5);
   if (s.id === 'spark') return world.spark(x, y, r);
 }
 
@@ -255,10 +255,27 @@ function setPaused(p) {
 }
 pauseBtn.addEventListener('click', () => setPaused(!state.paused));
 $('btn-step').addEventListener('click', () => { setPaused(true); state.stepOnce = true; });
-$('btn-speed').addEventListener('click', (e) => {
-  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 3 : 1;
-  e.target.textContent = `Speed ${state.speed}×`;
-});
+// ---------- time rate ----------
+// Simulated seconds per real second.
+const YEAR = 3.15576e7;
+const RATES = [0.001, 0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 300, 600, 1800, 3600, 4 * 3600, 14 * 3600, 86400,
+  7 * 86400, 30.44 * 86400, YEAR, 10 * YEAR, 100 * YEAR, 1e3 * YEAR, 1e4 * YEAR, 1e5 * YEAR, 1e6 * YEAR, 1e7 * YEAR,
+  1e8 * YEAR, 1e9 * YEAR];
+const rateInput = $('rate');
+const rateOut = $('rate-out');
+rateInput.max = String(RATES.length - 1);
+function rateLabel(r) {
+  if (r === 1) return 'Real time';
+  if (r < 1) return `${r}× (slow motion)`;
+  return `1 s = ${formatDuration(r)}`;
+}
+function setRate(k) {
+  state.rateIndex = Math.max(0, Math.min(RATES.length - 1, k));
+  rateInput.value = String(state.rateIndex);
+  rateOut.textContent = rateLabel(RATES[state.rateIndex]);
+}
+rateInput.addEventListener('input', () => setRate(+rateInput.value));
+setRate(RATES.indexOf(1));
 const heatBtn = $('btn-heat');
 function toggleHeat() {
   state.heatView = !state.heatView;
@@ -281,6 +298,8 @@ document.addEventListener('keydown', (e) => {
     case 'f': case 'F': setPaused(true); state.stepOnce = true; break;
     case 'h': case 'H': toggleHeat(); break;
     case 'p': case 'P': openPeriodic(); break;
+    case '-': setRate(state.rateIndex - 1); break;
+    case '=': case '+': setRate(state.rateIndex + 1); break;
     case '[': setBrush(state.brush - 1); break;
     case ']': setBrush(state.brush + 1); break;
   }
@@ -416,6 +435,7 @@ let lastTime = performance.now();
 let fpsAcc = 0, fpsFrames = 0;
 const fpsEl = $('stat-fps');
 const countEl = $('stat-count');
+const clockEl = $('stat-clock');
 
 function hoverInfo() {
   if (performance.now() < infoLock) return;
@@ -433,7 +453,13 @@ function hoverInfo() {
   if (t === E.CLONE && ct) name = `Cloner (${nameOf(ct, 0, sb, sb2)})`;
   if (d.flammable && world.life[i] > 0) name += ' (burning)';
   const m = t ? materialOf(t, ct) : 0;
-  if (m && EL[m].radioactive) name += ' ☢';
+  if (m && EL[m].z && sb && ISOTOPES[sb]) {
+    const iso = ISOTOPES[sb];
+    name += iso.half ? ` · ${iso.name} ☢ t½ ${formatDuration(iso.half)}` : ` · ${iso.name}`;
+  }
+  const lat = world.latent[i];
+  if (lat > 0.5) name += ' (melting/boiling)';
+  else if (lat < -0.5) name += ' (freezing/condensing)';
   infoEl.innerHTML = `<b>${name}</b> · ${Math.round(world.temp[i])}°C · ${pointer.x}, ${pointer.y}`;
 }
 
@@ -445,10 +471,11 @@ function frame(now) {
 
   if (pointer.down && pointer.inside) applyBrush(pointer.x, pointer.y, pointer.erase);
 
+  const rate = RATES[state.rateIndex];
   if (!state.paused) {
-    for (let s = 0; s < state.speed; s++) world.step();
+    world.step(Math.min(dt / 1000, 0.05) * rate);
   } else if (state.stepOnce) {
-    world.step();
+    world.step(rate / 60);
     state.stepOnce = false;
   }
 
@@ -459,6 +486,7 @@ function frame(now) {
   if (fpsAcc > 500) {
     fpsEl.textContent = `${Math.round((fpsFrames * 1000) / fpsAcc)} fps`;
     countEl.textContent = `${world.count.toLocaleString()} particles`;
+    clockEl.textContent = `t = ${world.time < 0.01 ? '0 s' : formatDuration(world.time)}`;
     fpsAcc = 0;
     fpsFrames = 0;
   }

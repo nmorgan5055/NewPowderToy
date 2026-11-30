@@ -61,7 +61,7 @@ export function render(world, buf, heatView) {
 
     switch (d.render) {
       case R.FIRE: {
-        const f = Math.min(1, life[i] / 30);
+        const f = Math.min(1, life[i] / 0.3); // flame parcels live ~0.15–0.4 s
         const bc = ctype[i] ? EL[ctype[i]].burnColor : null;
         if (bc) {
           // Flame coloured by its fuel: blue methane/hydrogen, white magnesium, yellow sodium.
@@ -77,7 +77,7 @@ export function render(world, buf, heatView) {
         break;
       }
       case R.FADE: {
-        const a = Math.min(1, life[i] / 90);
+        const a = Math.min(1, life[i] / 12); // smoke thins out over its last ~12 s
         r = BG[0] + (r - BG[0]) * a;
         g = BG[1] + (g - BG[1]) * a;
         b = BG[2] + (b - BG[2]) * a;
@@ -85,20 +85,20 @@ export function render(world, buf, heatView) {
       }
       case R.CONDUCTOR:
         if (spark[i] > 0) {
-          const f = spark[i] / 4;
+          const f = 0.2; // a faint tint so you can see which wires carry current
           r += (255 - r) * f; g += (250 - g) * f; b += (170 - b) * f;
         }
         break;
       case R.LAMP:
-        if (ctype[i] > 0) {
-          const f = Math.min(1, ctype[i] / 8);
+        if (spark[i] > 0) {
+          const f = 1;
           r += (255 - r) * f; g += (238 - g) * f; b += (160 - b) * f;
         }
         break;
       case R.DISCHARGE:
         // Noble gas lit up by an electric current.
         if (spark[i] > 0) {
-          const dc = d.discharge, f = 0.6 + spark[i] / 10;
+          const dc = d.discharge, f = 0.75;
           r = BG[0] + (dc[0] - BG[0]) * f; g = BG[1] + (dc[1] - BG[1]) * f; b = BG[2] + (dc[2] - BG[2]) * f;
           buf[i] = pack(clamp(r), clamp(g), clamp(b));
           continue;

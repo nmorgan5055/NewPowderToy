@@ -197,8 +197,36 @@ function computePhaseInfo(m, sub, sub2) {
   } else {
     return null;
   }
-  return { mp: mp ?? null, bp: bp ?? null };
+  return { mp: mp ?? null, bp: bp ?? null, Lf: d.Lf ?? 300, Lv: d.Lv ?? 1500 };
 }
+
+// ---------- amounts of substance ----------
+// One particle is 1 cm³. These give the moles it contains.
+export const GAS_MOL = 1 / 24200; // mol of gas in 1 cm³ at 22 °C, 1 atm
+// Concentrations (mol/L) of the stock solutions in the palette.
+export const ACID_CONC = { Cl: 12, S: 18, N: 16, F: 29, P: 14.7, Br: 8.9, I: 7.6, C: 0.03 };
+export const ACID_PROTONS = { Cl: 1, F: 1, Br: 1, I: 1, N: 1, S: 2, P: 3, C: 2 };
+const BASE_CONC = { Na: 10, K: 10, Li: 5, Rb: 10, Cs: 10, Ca: 0.02, Sr: 0.1, Ba: 0.2, Ra: 0.2 };
+export const solutionConc = (cat, an) => (EL[cat].sym === 'Na' && EL[an].sym === 'Cl' ? 6.1 : 1.0);
+export const baseConc = (cat) => BASE_CONC[EL[cat].sym] ?? 1.0;
+
+// Charge equivalents (mol of + charge) of the cation in one particle of an
+// ionic solid: oxide, sulfide, hydroxide or salt.
+export function chargeEq(t, sub, sub2, ox) {
+  const d = EL[t];
+  const cat = subOf(t, sub);
+  const anion = anionOf(d.compound, sub2Of(t, sub2));
+  const kind = d.compound === 'OXIDE' ? 'oxide' : d.compound === 'SALT' && anion.charge === 1 && !anion.poly ? 'halide' : 'salt';
+  const o = ox || oxFor(cat, kind);
+  const g = gcd(o, anion.charge);
+  const formulaMass = ionicMass(cat, o, anion);
+  return (d.density / formulaMass) * (anion.charge / g) * o;
+}
+
+// Moles of the given element's atoms in one particle of the pure element.
+export const elementMoles = (el) => (EL[el].state === ST.GAS ? GAS_MOL : EL[el].density / EL[el].mass);
+// Volume (cm³) that `mol` of an element occupies as a solid/liquid.
+export const elementVolume = (el, mol) => (mol * EL[el].mass) / EL[el].density;
 
 // Which species represents material m in a given phase (0 solid, 1 liquid, 2 gas),
 // and what goes in its ctype.

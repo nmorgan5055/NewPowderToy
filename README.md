@@ -31,6 +31,7 @@ python3 -m http.server 8000
 | `F` | Step one frame |
 | `H` | Heat view |
 | `P` | Periodic table |
+| `-` / `=` | Slower / faster simulated time |
 
 **Save/Load** keep one sandbox in your browser. **Export/Import** save and open `.grn` files.
 
@@ -50,33 +51,67 @@ The other tabs hold everyday materials and prepared chemicals:
 - **Special:** Cloner, Void, Heater, Cooler
 - **Tools:** Eraser, Heat, Cool, Spark
 
-## How the chemistry works
+## Real physics, real time
 
-**Compounds are built from elements.** Each compound particle records which elements it contains (for example a cation and an anion). Its formula, name, colour, melting and boiling points, and gas density are all worked out from that. Iron + chlorine gives iron(III) chloride, FeCl₃. Sulfur + fluorine gives sulfur hexafluoride, SF₆, which is heavier than air because its molar mass is 146 g/mol.
+The sandbox runs on a physical clock. Use the **Time** slider (or `-` / `=`) to choose how much simulated time passes per real second: from 0.001× slow motion, through real time, up to a billion years per second. The clock in the top bar shows the simulated time that has passed.
 
-**Phases follow each material's real melting and boiling points.** Iron melts at 1538 °C, gallium at 29.8 °C, and mercury freezes at -38.8 °C. Liquid nitrogen can liquefy oxygen. Carbon and arsenic sublimate. Molten or vaporised material keeps reacting as what it is: molten sodium still reacts, and metal vapour burns in air.
+**Scale:** one particle is a 1 cm cube of material, in a slab 1 cm thick that loses heat to a 22 °C room.
 
-**Reactions come from general rules, not a list of pairs:**
+**Heat** uses real thermal conductivities (W/m·K), heat capacities and emissivities:
+- Melting and boiling absorb real latent heat, so boiling water stays at 100 °C.
+- Hot things cool by convection and radiation: a 1 cm lava blob crusts over in under a minute, and an ice cube takes over an hour to melt.
+- The exchange between each pair of neighbours is solved exactly, so it is stable at any time rate.
 
-| Rule | Examples |
+**Reactions** have measured rates, stoichiometry and enthalpy:
+- **Contact rates:** each reaction proceeds at a real rate in mol per cm² of contact per second, and speeds up with temperature (Arrhenius, capped at 100× where real reactions become transport-limited).
+- **Real quantities:** a particle is only used up once its moles have reacted. 1 cm³ of zinc needs about 18 cm³ of concentrated HCl, and one bubble of chlorine converts only a sliver of a sodium lump.
+- **Real energies:** heat released is the reaction enthalpy. Dissolving magnesium in acid boils it; baking soda in acid gets colder.
+- **Gas output:** gas comes out in real amounts (1 cm³ at room conditions = 1/24 200 mol). Under a liquid it pushes the liquid up and rises as bubbles; gas with nowhere to go is vented.
+
+Measured in the simulation:
+
+| What | Time |
 | --- | --- |
-| Activity series (electrode potentials) | Metals above hydrogen dissolve in acid and release H₂ (zinc, iron, magnesium). Copper, silver, gold and platinum don't. |
-| Water-reactive metals | Li fizzes, Na melts and the hydrogen ignites, K burns lilac, Rb and Cs explode. Ca, Sr and Ba react steadily. Mg needs hot water. Lanthanides react slowly. |
-| Metal displacement | Iron in copper sulfate plates out copper. Copper in silver nitrate grows silver. Silver in copper sulfate does nothing. |
-| Solubility rules | AgNO₃ + NaCl → AgCl↓. Pb(NO₃)₂ + KI → yellow PbI₂↓. BaCl₂ + H₂SO₄ → BaSO₄↓. CuSO₄ + NaOH → blue Cu(OH)₂↓. |
-| Halogens | Metals burn into halides (Na + Cl₂ → NaCl). Cl₂ displaces iodine from iodide solution. F₂ attacks glass, sulfur, organics and even xenon (XeF₂). H₂ + F₂ explodes; H₂ + Cl₂ needs a spark or heat. |
-| Acids and bases | Neutralisation makes salt solutions and heat. Carbonates fizz CO₂. Sulfides give H₂S. Nitric acid dissolves copper and releases brown NO₂. Hot concentrated sulfuric acid gives SO₂. Sulfuric acid chars wood to carbon. HF etches glass and dissolves titanium, which resists HCl. |
-| Oxides | Burning elements become their own oxides (CaO, ZnO, P₄O₁₀, SO₂…). Quicklime + water gets hot. P₄O₁₀, SO₂ and NO₂ make acids with water. HgO and Ag₂O decompose when heated. |
-| Thermal decomposition | Limestone → quicklime + CO₂ at 825 °C. Baking soda → washing soda + CO₂. Cu(OH)₂ → black CuO. |
-| Smelting | Hot carbon reduces iron, copper, zinc, tin and lead oxides to metal. Hydrogen reduces copper oxide. Aluminium does it by thermite. |
-| Electrolysis | A spark through brine makes H₂, Cl₂ and lye. Copper and silver salts plate out their metal. Pure water doesn't conduct. |
-| Noble gases | Inert. They glow in their real discharge colours when a current passes: neon red-orange, argon violet, xenon blue, helium peach. |
-| Radioactivity | Francium and astatine decay almost at once, radon in about 90 frames, polonium slowly (and self-heats until it melts), radium and actinium glow. Uranium and thorium are radioactive but too slow to see. One frame is about one hour of decay. |
-| Air | Rb and Cs ignite on contact with air, white phosphorus self-heats until it ignites, and other alkali metals tarnish. Store them under oil or water. |
+| 1 cm³ magnesium in concentrated HCl | ~10 s (it boils the acid) |
+| 1 cm³ zinc in concentrated HCl | ~12 min |
+| 1 cm³ iron in concentrated HCl | ~2 h |
+| 4 cm³ sodium in water | ~3 s, with burning hydrogen |
+| Iron in brine rusting through | decades |
+| Limestone at 950 °C turning to quicklime | ~10 min |
+| 60 cm³ of liquid nitrogen boiling off | ~3 min |
+| Wood pressed on a 900 °C plate catching fire | a few seconds |
 
-**Earlier rules still apply:** fires need air; water doesn't stop oil or metal fires; CO₂ smothers ordinary fires; TNT needs a blast or a spark; gases rise or sink by density and temperature.
+**Radioactivity** uses real isotopes and half-lives:
+- **Decay chains:** natural uranium is 99.27% U-238, 0.72% U-235 and 0.005% U-234, chosen per particle. The full decay chains are followed (U-238 → Th-234 → … → Rn-222 → … → Pb-206, the thorium and actinium series, and the neptunium series).
+- **Long-lived isotopes of common elements:** K-40, Rb-87, Sm-147, Lu-176, Re-187 and In-115.
+- **Rates and heating:** each particle decays with probability 1 − e^(−λ·dt). The decay energy heats it, which is why polonium-210 melts and boils itself.
+- **Timescales:** radon halves in 3.8 days. Uranium needs a billion-years-per-second rate to visibly turn into lead.
 
-**Simplified for gameplay:** reaction speeds, heat flow, explosion sizes and decay time (compressed to about one hour per frame). Latent heat isn't modelled. Each element has one common oxidation state per kind of compound. Solutions aren't diluted or concentrated. Solid blocks don't fall or float. Nuclear fission isn't modelled (natural uranium can't sustain a chain reaction anyway).
+**Electricity** flows instantly through everything connected to a battery:
+- Lamps light, noble gases glow, and blasting caps fire.
+- Brine electrolyses at the electrodes, assuming about 1 A per electrode contact: roughly one 1 cm³ bubble every 8 s.
+
+**Fire:**
+- **Air:** combustion needs air; CO₂ and water put out ordinary fires but not burning metals.
+- **Burn times:** wood takes minutes, oil a few minutes, methane and hydrogen burn at their flame speeds.
+- **Ignition:** things ignite when they, or the face touching something hot, reach their ignition temperature.
+
+**Limits of a particle grid**, stated plainly:
+- Particles move at most one cell per step. At fast time rates, falling and flowing cannot keep up with the clock (they are real-time at 1× and slower).
+- Heat moves at most one cell per step.
+- A particle always fills one cell, so a gas cannot expand to its real volume.
+- Natural convection in liquids and gases is approximated by a higher effective conductivity.
+- Isotopes are tracked for elements, not inside compounds.
+
+## Chemistry
+
+All 94 naturally occurring elements are available, and compounds are built from their elements, so formulas, names, colours, melting/boiling points and gas densities follow from their composition. The rules include:
+- the activity series and metal displacement
+- solubility rules and precipitation
+- halogen reactions and displacement
+- acid–base neutralisation, carbonates and sulfides
+- thermal decomposition and smelting
+- electrolysis and flame tests
 
 ## Code layout
 

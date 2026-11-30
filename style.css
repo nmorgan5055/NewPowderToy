@@ -71,12 +71,15 @@ button.primary { background: var(--accent); color: var(--accent-ink); border-col
 .actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   overflow-x: auto;
   scrollbar-width: thin;
   min-width: 0;
   flex: 1;
 }
+.rate { display: flex; align-items: center; gap: 6px; flex: none; color: var(--muted); font-size: 13px; }
+.rate input { width: 100px; accent-color: var(--accent); }
+.rate output { min-width: 8.5em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sep { width: 1px; height: 20px; background: var(--line); flex: none; margin: 0 2px; }
 .stats {
   display: flex;
