@@ -21,25 +21,41 @@
 //   explosive blast radius in cells.
 //   carbon    fuel contains carbon, so burning it makes CO₂ and soot.
 
+import { ELEMENT_DATA, MOLECULE_ATOMS } from './periodic.js';
+
 export const AMBIENT = 22;
 export const AIR_DENSITY = 0.0012;
 export const ST = { NONE: 0, SOLID: 1, POWDER: 2, LIQUID: 3, GAS: 4, ENERGY: 5 };
 
-// Palette layout. An element can appear in more than one category.
+// Palette layout. An item is an element key, or { key, sub, sub2, name } for a
+// preset compound (sub = cation/main element, sub2 = anion element, by symbol).
 export const CATEGORIES = [
-  { id: 'powders', name: 'Powders', items: ['SAND', 'SALT', 'SNOW', 'STONE', 'ASH', 'RUST', 'BAKINGSODA', 'DRYICE', 'MGO'] },
-  { id: 'liquids', name: 'Liquids', items: ['WATER', 'SALTWATER', 'OIL', 'ACID', 'LYE', 'LAVA', 'LN2'] },
-  { id: 'gases', name: 'Gases', items: ['FIRE', 'STEAM', 'SMOKE', 'METHANE', 'HYDROGEN', 'OXYGEN', 'CO2'] },
+  { id: 'powders', name: 'Powders', items: ['SAND', 'SALT', 'SNOW', 'STONE', 'ASH', 'RUST', 'BAKINGSODA', 'DRYICE', 'MGO', 'C', 'S'] },
+  { id: 'liquids', name: 'Liquids', items: ['WATER', 'SALTWATER', 'OIL', 'ACID', 'LYE', 'LAVA', 'LN2', 'Hg', 'Br'] },
+  { id: 'gases', name: 'Gases', items: ['FIRE', 'STEAM', 'SMOKE', 'METHANE', 'HYDROGEN', 'OXYGEN', 'N', 'CO2', 'He', 'Cl'] },
   { id: 'solids', name: 'Solids', items: ['WALL', 'BRICK', 'WOOD', 'PLANT', 'GLASS', 'ICE'] },
-  { id: 'metals', name: 'Metals', items: ['METAL', 'COPPER', 'SODIUM', 'MAGNESIUM'] },
+  { id: 'elements', name: 'Elements', periodic: true,
+    items: ['HYDROGEN', 'He', 'C', 'N', 'OXYGEN', 'SODIUM', 'MAGNESIUM', 'Al', 'Si', 'P', 'S', 'Cl', 'K', 'Ca', 'METAL',
+      'COPPER', 'Zn', 'Ag', 'Sn', 'I', 'W', 'Pt', 'Au', 'Hg', 'Pb', 'U'] },
+  { id: 'chem', name: 'Chemicals', items: [
+    'ACID', { key: 'ACID', sub2: 'S', name: 'Sulfuric acid' }, { key: 'ACID', sub2: 'N', name: 'Nitric acid' },
+    { key: 'ACID', sub2: 'F', name: 'Hydrofluoric acid' }, 'LYE', { key: 'LYE', sub: 'Ca', name: 'Limewater' },
+    'BAKINGSODA', { key: 'SALT', sub: 'Ca', sub2: 'C', name: 'Limestone' }, { key: 'OXIDE', sub: 'Ca', name: 'Quicklime' },
+    { key: 'OXIDE', sub: 'COPPER', name: 'Copper oxide' },
+    { key: 'SALTWATER', sub: 'COPPER', sub2: 'S', name: 'Copper sulfate (aq)' },
+    { key: 'SALTWATER', sub: 'Ag', sub2: 'N', name: 'Silver nitrate (aq)' },
+    { key: 'SALTWATER', sub: 'Pb', sub2: 'N', name: 'Lead nitrate (aq)' },
+    { key: 'SALTWATER', sub: 'K', sub2: 'I', name: 'Potassium iodide (aq)' },
+    { key: 'SALTWATER', sub: 'Ba', sub2: 'Cl', name: 'Barium chloride (aq)' },
+    'SO2', 'H2S'] },
   { id: 'explosive', name: 'Explosive', items: ['GUNPOWDER', 'NITRO', 'TNT', 'THERMITE'] },
-  { id: 'electric', name: 'Electric', items: ['BATTERY', 'LAMP', 'METAL', 'COPPER'] },
+  { id: 'electric', name: 'Electric', items: ['BATTERY', 'LAMP', 'METAL', 'COPPER', 'Ne', 'Ar'] },
   { id: 'special', name: 'Special', items: ['CLONE', 'VOID', 'HEATER', 'COOLER'] },
   { id: 'tools', name: 'Tools' },
 ];
 
 // Render hints (used by render.js)
-export const R = { PLAIN: 0, FIRE: 1, FADE: 2, CONDUCTOR: 3, LAMP: 4, CLONE: 5, MOLTEN: 6 };
+export const R = { PLAIN: 0, FIRE: 1, FADE: 2, CONDUCTOR: 3, LAMP: 4, CLONE: 5, MOLTEN: 6, DISCHARGE: 7 };
 
 // NOTE: element ids are stored in save files, so new elements must be appended
 // at the end of this list, never inserted in the middle.
@@ -51,7 +67,7 @@ const defs = [
     density: 2.65, cond: 0.25, hc: 0.3, high: { t: 1713, to: 'LAVA', ctype: 'GLASS' },
     desc: 'Quartz grains. Sinks in water. Melts at 1713°C and cools into glass.' },
   { key: 'SALT', name: 'Salt', formula: 'NaCl', state: ST.POWDER, color: [236, 236, 240], vary: 12,
-    density: 2.16, cond: 0.5, hc: 0.45, high: { t: 801, to: 'LAVA' },
+    density: 2.16, cond: 0.5, hc: 0.45, compound: 'SALT', defSub: 'Na', defSub2: 'Cl',
     desc: 'Dissolves in water. Melts ice down to -21°C. Melts at 801°C.' },
   { key: 'SNOW', name: 'Snow', formula: 'H₂O', state: ST.POWDER, color: [228, 238, 252], vary: 10,
     density: 0.5, cond: 0.12, hc: 0.15, temp: -10, high: { t: 0, to: 'WATER', p: 0.02 },
@@ -66,7 +82,7 @@ const defs = [
     density: 1.0, cond: 0.4, hc: 1.0, spread: 6,
     high: { t: 100, to: 'STEAM', p: 0.08 }, low: { t: 0, to: 'ICE', p: 0.02 },
     desc: 'Boils at 100°C, freezes at 0°C. Pure water barely conducts electricity.' },
-  { key: 'SALTWATER', name: 'Brine', formula: 'NaCl(aq)', state: ST.LIQUID, color: [64, 134, 212], vary: 8,
+  { key: 'SALTWATER', compound: 'SOLUTION', defSub: 'Na', defSub2: 'Cl', name: 'Brine', formula: 'NaCl(aq)', state: ST.LIQUID, color: [64, 134, 212], vary: 8,
     density: 1.2, cond: 0.4, hc: 0.9, spread: 6, conductive: true,
     high: { t: 108, to: 'STEAM', p: 0.08 }, low: { t: -21, to: 'ICE', p: 0.02 },
     desc: 'Saturated salt water. Boils at 108°C, freezes at -21°C, conducts electricity, rusts iron fast.' },
@@ -75,14 +91,14 @@ const defs = [
     waterproofFire: true, burnsInto: [['FIRE', 0.5], ['SMOKE', 0.3], ['CO2', 0.2]],
     desc: 'Floats on water. Water will not put an oil fire out; CO₂ will.' },
   { key: 'ACID', name: 'Acid (HCl)', formula: 'HCl(aq)', state: ST.LIQUID, color: [150, 236, 80], vary: 10,
-    density: 1.18, cond: 0.4, hc: 0.8, spread: 5, conductive: true, high: { t: 110, to: 'STEAM', p: 0.05 },
+    density: 1.18, cond: 0.4, hc: 0.8, spread: 5, conductive: true, compound: 'ACID', defSub2: 'Cl',
     desc: 'Hydrochloric acid. Dissolves iron, magnesium and rust (releasing H₂), fizzes with baking soda, '
       + 'neutralises lye. Does not attack glass, copper, wood or stone.' },
-  { key: 'LAVA', name: 'Lava', formula: 'molten', state: ST.LIQUID, color: [255, 96, 20], vary: 20,
+  { key: 'LAVA', generic: true, name: 'Lava', formula: 'molten', state: ST.LIQUID, color: [255, 96, 20], vary: 20,
     density: 2.7, cond: 0.5, hc: 0.7, spread: 2, visc: 0.35, temp: 1200, render: R.MOLTEN,
     desc: 'Molten rock, or anything else melted. Cools back into what it was.' },
   { key: 'LN2', name: 'Liquid N₂', formula: 'N₂ (l)', state: ST.LIQUID, color: [196, 232, 255], vary: 6,
-    density: 0.807, cond: 0.3, hc: 0.4, spread: 6, temp: -196, high: { t: -196, to: 'EMPTY', p: 0.008 },
+    density: 0.807, cond: 0.3, hc: 0.4, spread: 6, temp: -196, mat: 'N',
     desc: 'Boils at -196°C into nitrogen, which is just air. Freezes CO₂ into dry ice.' },
 
   { key: 'STEAM', name: 'Steam', formula: 'H₂O (g)', state: ST.GAS, color: [200, 210, 228], vary: 10,
@@ -92,7 +108,7 @@ const defs = [
     density: 0.0013, cond: 0.1, hc: 0.25, life: [80, 180], render: R.FADE,
     desc: 'Soot in air. Hot smoke rises; cool smoke drifts and settles.' },
   { key: 'METHANE', carbon: true, name: 'Methane', formula: 'CH₄', state: ST.GAS, color: [150, 190, 120], vary: 8, alpha: 0.45,
-    density: 0.00066, cond: 0.12, hc: 0.25, flammable: 0.9, ignite: 537, burn: [1, 3], burnTemp: 1950, burnColor: [110, 150, 255],
+    density: 0.00066, cond: 0.12, hc: 0.25, mp: -182.5, bp: -161.5, flammable: 0.9, ignite: 537, burn: [1, 3], burnTemp: 1950, burnColor: [110, 150, 255],
     burnsInto: [['FIRE', 0.5], ['CO2', 0.25], ['STEAM', 0.25]],
     desc: 'Natural gas. Lighter than air. Ignites at 537°C or from a spark; burns to CO₂ and water.' },
   { key: 'FIRE', name: 'Fire', formula: 'hot gas', state: ST.ENERGY, color: [255, 140, 30],
@@ -167,7 +183,7 @@ const defs = [
   { key: 'BAKINGSODA', name: 'Baking Soda', formula: 'NaHCO₃', state: ST.POWDER, color: [246, 246, 236], vary: 6,
     density: 2.2, cond: 0.3, hc: 0.3,
     desc: 'Sodium bicarbonate. Fizzes with acid: NaHCO₃ + HCl → NaCl + H₂O + CO₂.' },
-  { key: 'LYE', name: 'Lye', formula: 'NaOH(aq)', state: ST.LIQUID, color: [196, 186, 236], vary: 6,
+  { key: 'LYE', compound: 'BASE', defSub: 'Na', name: 'Lye', formula: 'NaOH(aq)', state: ST.LIQUID, color: [196, 186, 236], vary: 6,
     density: 1.33, cond: 0.4, hc: 0.85, spread: 5, conductive: true, high: { t: 115, to: 'STEAM', p: 0.05 },
     desc: 'Sodium hydroxide solution, a strong base. Neutralises acid into salt water, releasing heat.' },
   { key: 'COPPER', name: 'Copper', formula: 'Cu', state: ST.SOLID, color: [194, 112, 62], vary: 8,
@@ -176,7 +192,7 @@ const defs = [
   { key: 'SODIUM', name: 'Sodium', formula: 'Na', state: ST.POWDER, color: [204, 208, 214], vary: 6,
     density: 0.97, cond: 0.8, hc: 0.3, conductive: true, high: { t: 97.8, to: 'LAVA' }, render: R.CONDUCTOR,
     flammable: 0.3, ignite: 125, burn: [40, 80], burnTemp: 800, burnColor: [255, 196, 60], waterReactive: true,
-    burnsInto: [['SMOKE', 1]],
+    burnsInto: [['OXIDE_SELF', 0.75], ['FIRE', 0.25]],
     desc: 'Soft alkali metal lumps, light enough to float on water, where they react violently: '
       + '2Na + 2H₂O → 2NaOH + H₂, and the hydrogen ignites. Safe under oil.' },
   { key: 'MAGNESIUM', name: 'Magnesium', formula: 'Mg', state: ST.SOLID, color: [190, 194, 200], vary: 6,
@@ -192,6 +208,118 @@ const defs = [
     desc: 'Needs ~1500°C to ignite (an ordinary flame is not enough), then burns at 2500°C into molten iron.' },
 ];
 
+// ---------- generated: the rest of the periodic table ----------
+
+const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
+export const subscript = (n) => String(n).replace(/\d/g, (c) => SUBSCRIPT[c]);
+
+const EXISTING = { H: 'HYDROGEN', O: 'OXYGEN', Na: 'SODIUM', Mg: 'MAGNESIUM', Fe: 'METAL', Cu: 'COPPER' };
+const METAL_CATS = new Set(['alkali', 'alkaline', 'transition', 'post', 'lanthanide', 'actinide']);
+const CAT_NAMES = {
+  alkali: 'Alkali metal', alkaline: 'Alkaline earth metal', transition: 'Transition metal', post: 'Post-transition metal',
+  metalloid: 'Metalloid', nonmetal: 'Nonmetal', halogen: 'Halogen', noble: 'Noble gas', lanthanide: 'Lanthanide', actinide: 'Actinide',
+};
+const CAT_COND = { alkali: 0.7, alkaline: 0.7, transition: 0.8, post: 0.7, lanthanide: 0.4, actinide: 0.45, metalloid: 0.4, nonmetal: 0.15, halogen: 0.1, noble: 0.1 };
+const STATE_OF = { g: ST.GAS, l: ST.LIQUID, p: ST.POWDER, s: ST.SOLID };
+const fmtT = (t) => `${Math.round(t * 10) / 10}°C`;
+const MOLAR_VOLUME = 24.2; // litres per mole of gas at 22 °C, 1 atm
+
+function describeElement(d) {
+  const parts = [`${CAT_NAMES[d.chem]}, element ${d.z}.`];
+  if (d.sublimes) parts.push(`Turns straight to gas at ${fmtT(d.bp)}.`);
+  else if (d.bp != null) parts.push(`Melts at ${fmtT(d.mp)}, boils at ${fmtT(d.bp)}.`);
+  if (d.ignite !== undefined && d.ignite <= 25) parts.push('Catches fire on contact with air: store it under oil.');
+  else if (d.ignite !== undefined && d.z !== 1) parts.push(`Burns in air above ${fmtT(d.ignite)}.`);
+  if (d.water >= 0.3) parts.push('Reacts explosively with water.');
+  else if (d.water >= 0.04) parts.push('Reacts vigorously with water, giving hydrogen.');
+  else if (d.water) parts.push('Reacts slowly with water.');
+  else if (d.hotWater) parts.push('Reacts with hot water.');
+  if (d.metal && d.e0 !== undefined) {
+    if (d.passive) parts.push('An oxide film protects it from hydrochloric acid (not from HF).');
+    else if (d.e0 < 0 && !d.water) parts.push('Dissolves in acids, releasing hydrogen.');
+    else if (d.e0 >= 0.7) parts.push('Noble metal: resists acids and corrosion.');
+  }
+  if (d.halogen !== undefined) parts.push('Reacts with metals to form salts; displaces less reactive halogens.');
+  if (d.discharge) parts.push('Inert. Glows when electricity passes through it.');
+  if (d.decay) parts.push('Radioactive: decays noticeably.');
+  else if (d.radioactive) parts.push('Radioactive, but with a half-life far too long to see here.');
+  if (d.trace) parts.push('Found in nature only in trace amounts.');
+  return parts.join(' ');
+}
+
+for (const [z, sym, name, mass, cat, phase, mp, bp, density, color, x] of ELEMENT_DATA) {
+  const existing = EXISTING[sym];
+  const d = existing ? defs.find((k) => k.key === existing) : { key: sym, name };
+  const atoms = MOLECULE_ATOMS[sym] && phase === 'g' ? MOLECULE_ATOMS[sym] : 1;
+  Object.assign(d, x, {
+    z, sym, mass, chem: cat, metal: METAL_CATS.has(cat),
+    mp: x.sublimes ? null : mp, bp, molMass: mass * (MOLECULE_ATOMS[sym] || 1),
+  });
+  delete d.high;
+  delete d.low;
+  delete d.ignite;
+  if (x.ignite !== undefined) d.ignite = x.ignite;
+  if (x.flame) d.burnColor = x.flame;
+  if (!existing) {
+    d.state = STATE_OF[phase];
+    d.formula = atoms > 1 ? sym + subscript(atoms) : sym;
+    d.color = color;
+    d.vary = phase === 'g' ? 6 : 8;
+    d.density = phase === 'g' ? (mass * atoms) / MOLAR_VOLUME / 1000 : density;
+    d.cond = x.cond ?? (phase === 'g' ? (sym === 'He' ? 0.25 : 0.08) : CAT_COND[cat]);
+    d.hc = phase === 'g' ? 0.25 : Math.min(1.2, Math.max(0.15, (density * 25) / mass / 4.18)); // Dulong–Petit
+    if (phase === 'g') d.alpha = cat === 'noble' ? 0.18 : sym === 'N' ? 0.1 : sym === 'Cl' ? 0.6 : 0.4;
+    if (phase === 'l') d.spread = sym === 'Hg' ? 3 : 5;
+    if (d.metal || sym === 'C') d.conductive = true;
+    if (d.metal && d.state === ST.SOLID) d.strong = true;
+    if (d.metal) d.render = R.CONDUCTOR;
+    if (cat === 'noble') { d.conductive = true; d.render = R.DISCHARGE; }
+    if (x.ignite !== undefined) {
+      d.flammable = 0.3;
+      d.burn = [40, 90];
+      d.burnTemp = x.burnTemp ?? 1500;
+      d.burnsInto = [['OXIDE_SELF', 0.75], ['FIRE', 0.25]];
+    }
+  }
+  if (sym === 'C') { d.burnsInto = [['CO2', 0.6], ['FIRE', 0.4]]; d.carbon = true; }
+  if (sym === 'S') d.burnsInto = [['SO2', 0.7], ['FIRE', 0.3]];
+  if (sym === 'P') d.burnsInto = [['P4O10', 0.7], ['FIRE', 0.3]];
+  d.desc = existing ? d.desc : describeElement(d);
+  if (!existing) defs.push(d);
+}
+
+// ---------- generic compounds ----------
+// These carry their elements in per-particle fields: sub (cation / main element)
+// and sub2 (anion element). Names, formulas, colours and gas densities are
+// worked out from that composition in chem.js.
+defs.push(
+  { key: 'OXIDE', name: 'Oxide', compound: 'OXIDE', defSub: 'Al', state: ST.POWDER, color: [236, 236, 236], vary: 10,
+    density: 4, cond: 0.3, hc: 0.5, desc: 'An element combined with oxygen.' },
+  { key: 'SULFIDE', name: 'Sulfide', compound: 'SULFIDE', defSub: 'METAL', state: ST.POWDER, color: [55, 55, 58], vary: 10,
+    density: 5, cond: 0.3, hc: 0.5, desc: 'A metal combined with sulfur. Releases H₂S in acid.' },
+  { key: 'HYDROXIDE', name: 'Hydroxide', compound: 'HYDROXIDE', defSub: 'COPPER', state: ST.POWDER, color: [236, 236, 236], vary: 8,
+    density: 3, cond: 0.3, hc: 0.6, desc: 'An insoluble metal hydroxide precipitate.' },
+  { key: 'HXGAS', name: 'Hydrogen halide', compound: 'HX', defSub2: 'Cl', state: ST.GAS, color: [200, 230, 200], vary: 6,
+    alpha: 0.35, density: 0.0015, cond: 0.1, hc: 0.25, desc: 'Acidic gas. Dissolves in water to make an acid.' },
+  { key: 'SO2', name: 'Sulfur dioxide', formula: 'SO₂', state: ST.GAS, color: [225, 225, 190], vary: 6, alpha: 0.3,
+    density: 64.07 / MOLAR_VOLUME / 1000, cond: 0.06, hc: 0.25, mp: -72, bp: -10,
+    desc: 'Choking gas from burning sulfur. Heavier than air. Forms sulfuric acid (acid rain) with water and air.' },
+  { key: 'P4O10', name: 'Phosphorus pentoxide', formula: 'P₄O₁₀', state: ST.POWDER, color: [250, 250, 250], vary: 4,
+    density: 2.39, cond: 0.2, hc: 0.4, mp: null, bp: 360,
+    desc: 'White smoke from burning phosphorus. Reacts violently with water to make phosphoric acid.' },
+  { key: 'H2S', name: 'Hydrogen sulfide', formula: 'H₂S', carbon: false, state: ST.GAS, color: [220, 220, 170], vary: 6, alpha: 0.3,
+    density: 34.08 / MOLAR_VOLUME / 1000, cond: 0.08, hc: 0.25, mp: -82, bp: -60,
+    flammable: 0.9, ignite: 232, burn: [1, 3], burnTemp: 1200, burnColor: [110, 130, 255], burnsInto: [['SO2', 0.5], ['STEAM', 0.5]],
+    desc: 'Rotten-egg gas. Toxic and flammable; burns to SO₂ and water.' },
+  { key: 'NO2', name: 'Nitrogen dioxide', formula: 'NO₂', state: ST.GAS, color: [160, 70, 30], vary: 6, alpha: 0.6,
+    density: 46.01 / MOLAR_VOLUME / 1000, cond: 0.06, hc: 0.25, mp: -11.2, bp: 21.2,
+    desc: 'Brown toxic gas given off when nitric acid attacks metals. Liquefies below 21°C.' },
+  { key: 'VAPOR', name: 'Vapour', generic: true, state: ST.GAS, color: [220, 220, 220], vary: 6, alpha: 0.4,
+    density: 0.003, cond: 0.08, hc: 0.25, desc: 'A substance boiled into gas.' },
+  { key: 'FROZEN', name: 'Frozen', generic: true, state: ST.SOLID, color: [230, 230, 240], vary: 6,
+    cond: 0.3, hc: 0.5, desc: 'A substance frozen solid.' },
+);
+
 export const E = {};
 defs.forEach((d, i) => {
   d.id = i;
@@ -202,8 +330,15 @@ defs.forEach((d, i) => {
   d.hc ??= 0.5;
   d.spread ??= 0;
   d.render ??= R.PLAIN;
+  // Keep the explicit heat solver stable: a particle's heat capacity must be
+  // large enough relative to its conductivity.
+  d.hc = Math.max(d.hc, d.cond * 0.6);
 });
-// Resolve string references into ids now that every element has one.
+for (const [sym, key] of Object.entries(EXISTING)) E[sym] = E[key];
+if (defs.length > 255) throw new Error('Too many species for the 8-bit save format');
+
+// Resolve string references into ids now that every species has one.
+const ref = (k) => (k === 'OXIDE_SELF' ? -1 : E[k]);
 for (const d of defs) {
   for (const k of ['high', 'low']) {
     if (d[k]) {
@@ -212,14 +347,46 @@ for (const d of defs) {
       if (d[k].ctype) d[k].ctype = E[d[k].ctype];
     }
   }
-  if (d.burnsInto) {
-    d.burnsInto = d.burnsInto.map(([key, w, ctype]) => [E[key], w, ctype ? E[ctype] : 0]);
-  }
+  if (d.burnsInto) d.burnsInto = d.burnsInto.map(([key, w, ctype]) => [ref(key), w, ctype ? E[ctype] : 0]);
   if (d.products) d.products = d.products.map((k) => E[k]);
+  if (d.decay) d.decay = { ...d.decay, to: E[d.decay.to] };
+  if (d.mat) d.mat = E[d.mat];
+  if (d.defSub) d.defSub = E[d.defSub];
+  if (d.defSub2) d.defSub2 = E[d.defSub2];
 }
-for (const c of CATEGORIES) if (c.items) c.items = c.items.map((k) => E[k]);
+defs[E.N].forms = { 1: E.LN2 };
+defs[E.N].pp = 0.01;
+
+for (const c of CATEGORIES) {
+  if (!c.items) continue;
+  c.items = c.items.map((it) => {
+    const o = typeof it === 'string' ? { key: it } : it;
+    if (E[o.key] === undefined) throw new Error(`Unknown palette item ${o.key}`);
+    return { id: E[o.key], sub: o.sub ? E[o.sub] : 0, sub2: o.sub2 ? E[o.sub2] : 0, name: o.name };
+  });
+}
+
+// Give every species object the same set of keys in the same order, so the
+// JavaScript engine can optimise property reads in the simulation loop.
+const ALL_KEYS = [...new Set(['id', 'hasPhase', 'fixedPhase', 'behave', ...defs.flatMap((d) => Object.keys(d))])];
+// Objects built with many computed keys end up as slow hash maps in V8; using one
+// as a prototype makes the engine convert it back to a fast object.
+function toFast(o) {
+  function F() {}
+  F.prototype = o;
+  return new F() && o;
+}
+for (let k = 0; k < defs.length; k++) {
+  const o = {};
+  for (const key of ALL_KEYS) o[key] = defs[k][key];
+  defs[k] = toFast(o);
+}
+toFast(E);
 
 export const ELEMENTS = defs;
+// Species id for each atomic number.
+export const BY_Z = [];
+for (const d of defs) if (d.z) BY_Z[d.z] = d.id;
 
 // Flat lookup tables for the hot loops.
 export const STATE = Uint8Array.from(defs, (d) => d.state);

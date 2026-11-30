@@ -1,4 +1,9 @@
 import { ELEMENTS as EL, E, ST, AMBIENT, AIR_DENSITY, STATE, DENSITY, COND, INV_HC } from './elements.js';
+import { materialOf, phaseInfo, represent, gasDensityOf, oxideOf, subOf } from './chem.js';
+import { reactionMethods } from './reactions.js';
+// Species ids as module constants (fast to compare in the hot loops).
+const { CLONE: E_CLONE, CO2: E_CO2, EMPTY: E_EMPTY, FIRE: E_FIRE, HXGAS: E_HXGAS, HYDROGEN: E_HYDROGEN, LAMP: E_LAMP, LAVA: E_LAVA, LYE: E_LYE, OXYGEN: E_OXYGEN, PLANT: E_PLANT, SALT: E_SALT, SALTWATER: E_SALTWATER, SMOKE: E_SMOKE, STEAM: E_STEAM, STONE: E_STONE, VOID: E_VOID, WALL: E_WALL, WATER: E_WATER } = E;
+
 
 const rnd = Math.random;
 const randInt = (a, b) => a + ((rnd() * (b - a + 1)) | 0);
@@ -9,11 +14,19 @@ const MAX_T = 9999;
 const SPARK = 4; // life value of a fresh spark on a conductor
 const ARMED = 1; // ctype flag on a shock-sensitive explosive that has been hit
 
-const isWater = (t) => t === E.WATER || t === E.SALTWATER || t === E.LYE;
+const isWater = (t) => t === E_WATER || t === E_SALTWATER || t === E_LYE;
 const isGas = (t) => STATE[t] === ST.GAS || STATE[t] === ST.ENERGY;
 
-// Ideal-gas density at a given temperature (reference densities are at ~22 °C).
-const gasDensity = (t, T) => DENSITY[t] * 295 / (T + 273 > 20 ? T + 273 : 20);
+const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+// Species that start reactions (the reaction rules are written from their side).
+const REACTIVE_KEYS = ['ACID', 'SALTWATER', 'SALT', 'BAKINGSODA', 'OXIDE', 'RUST', 'MGO', 'HYDROXIDE', 'HXGAS', 'SO2', 'NO2', 'P4O10', 'C', 'HYDROGEN'];
+const REACTIVE = Uint8Array.from(EL, (d) => (d.metal || d.halogen !== undefined || d.generic || REACTIVE_KEYS.includes(d.key) ? 1 : 0));
+// Species whose state can change by the general melting/boiling rules.
+for (const d of EL) {
+  d.hasPhase = !!(d.generic || d.mat || d.mp !== undefined || d.bp !== undefined
+    || ['SALT', 'OXIDE', 'SULFIDE', 'HX'].includes(d.compound));
+  if (d.hasPhase && !d.generic && !d.compound && !d.mat) d.fixedPhase = phaseInfo(d.id, 0, 0);
+}
 
 function pick(list) {
   let r = rnd();
@@ -33,6 +46,8 @@ export class World {
     this.life = new Int16Array(n);
     this.spark = new Uint8Array(n); // electric charge, separate from life (burn timer)
     this.ctype = new Uint8Array(n);
+    this.sub = new Uint8Array(n);  // element a compound is built on (cation / main element)
+    this.sub2 = new Uint8Array(n); // second element of a compound (anion)
     this.shade = new Uint8Array(n);
     this.stamp = new Uint16Array(n);
     this.frame = 1;
@@ -46,6 +61,8 @@ export class World {
     this.life.fill(0);
     this.spark.fill(0);
     this.ctype.fill(0);
+    this.sub.fill(0);
+    this.sub2.fill(0);
     this.stamp.fill(0);
     this.count = 0;
   }
@@ -56,17 +73,19 @@ export class World {
 
   // Index of a random 4-neighbour, or -1 off the edge.
   randN4(x, y) {
-    const [dx, dy] = N4[(rnd() * 4) | 0];
-    const nx = x + dx, ny = y + dy;
-    return this.inb(nx, ny) ? ny * this.w + nx : -1;
+    const k = (rnd() * 4) | 0;
+    const nx = x + DX[k], ny = y + DY[k];
+    return nx >= 0 && ny >= 0 && nx < this.w && ny < this.h ? ny * this.w + nx : -1;
   }
 
   // ---------- cell primitives ----------
 
-  create(i, t) {
+  create(i, t, sub = 0, sub2 = 0) {
     const d = EL[t];
     this.type[i] = t;
     this.ctype[i] = 0;
+    this.sub[i] = sub;
+    this.sub2[i] = sub2;
     this.shade[i] = (rnd() * 256) | 0;
     this.temp[i] = d.temp ?? AMBIENT;
     this.life[i] = d.life ? randInt(d.life[0], d.life[1]) : 0;
@@ -74,14 +93,16 @@ export class World {
     this.stamp[i] = this.frame;
   }
 
-  // Change element in place, keeping temperature.
-  transform(i, t) {
+  // Change element in place, keeping temperature. keepSub keeps the
+  // compound's composition (used for melting / boiling).
+  transform(i, t, keepSub = false) {
     const d = EL[t];
     this.type[i] = t;
     this.ctype[i] = 0;
+    if (!keepSub) { this.sub[i] = 0; this.sub2[i] = 0; }
     this.life[i] = d.life ? randInt(d.life[0], d.life[1]) : 0;
     this.spark[i] = 0;
-    if (t === E.FIRE && this.temp[i] < d.temp) this.temp[i] = d.temp;
+    if (t === E_FIRE && this.temp[i] < d.temp) this.temp[i] = d.temp;
     this.stamp[i] = this.frame;
   }
 
@@ -90,15 +111,19 @@ export class World {
     this.life[i] = 0;
     this.spark[i] = 0;
     this.ctype[i] = 0;
+    this.sub[i] = 0;
+    this.sub2[i] = 0;
   }
 
   swap(i, j) {
-    const { type, temp, life, spark, ctype, shade, stamp } = this;
+    const { type, temp, life, spark, ctype, sub, sub2, shade, stamp } = this;
     let a = type[i]; type[i] = type[j]; type[j] = a;
     const f = temp[i]; temp[i] = temp[j]; temp[j] = f;
     a = life[i]; life[i] = life[j]; life[j] = a;
     a = spark[i]; spark[i] = spark[j]; spark[j] = a;
     a = ctype[i]; ctype[i] = ctype[j]; ctype[j] = a;
+    a = sub[i]; sub[i] = sub[j]; sub[j] = a;
+    a = sub2[i]; sub2[i] = sub2[j]; sub2[j] = a;
     a = shade[i]; shade[i] = shade[j]; shade[j] = a;
     stamp[i] = stamp[j] = this.frame;
   }
@@ -129,7 +154,11 @@ export class World {
 
   update(x, y, i, t) {
     const d = EL[t];
-    const T = this.temp[i];
+    let T = this.temp[i];
+
+    // Radioactivity: self-heating and decay into the daughter element.
+    if (d.heatGen) this.temp[i] = T += d.heatGen;
+    if (d.decay && rnd() < d.decay.p) { this.transform(i, d.decay.to); return; }
 
     // Combustion comes before melting: magnesium, for example, ignites before it melts.
     // Burning needs oxygen, from touching air (or an oxidiser built into the fuel).
@@ -147,6 +176,7 @@ export class World {
     if (d.fixedTemp !== undefined) {
       this.temp[i] = d.fixedTemp;
     } else if (!burning) {
+      if (d.hasPhase && this.genericPhase(i, t, T)) return;
       if (d.high && T > d.high.t && rnd() < d.high.p) { this.phase(i, t, d.high); return; }
       if (d.low && T < d.low.t && rnd() < d.low.p) { this.phase(i, t, d.low); return; }
     }
@@ -158,7 +188,16 @@ export class World {
       }
     }
 
+    // Slow oxidation in air (alkali metals tarnish within minutes).
+    if (d.tarnish && rnd() < d.tarnish && this.hasAir(x, y)) {
+      const [ot, os] = oxideOf(t);
+      this.setCompound(i, ot, os);
+      return;
+    }
+
+    if (d.airHeat && this.hasAir(x, y)) this.temp[i] += d.airHeat;
     if (d.conductive) this.conduct(x, y, i);
+    if (REACTIVE[t] && this.react(x, y, i, t, d)) return;
     if (d.behave && d.behave.call(this, x, y, i)) return;
 
     switch (d.state) {
@@ -169,14 +208,40 @@ export class World {
     }
   }
 
+  // Melting, freezing, boiling, condensing and sublimation for any material with
+  // known melting/boiling points. Molten iron is LAVA with ctype = iron, iron
+  // vapour is VAPOR with ctype = iron, solid nitrogen is FROZEN with ctype = N.
+  genericPhase(i, t, T) {
+    const d = EL[t];
+    let m = t, info = d.fixedPhase; // plain species: melting/boiling points cached on the species
+    if (info === undefined) {
+      m = materialOf(t, this.ctype[i]);
+      if (!m) return false;
+      info = phaseInfo(m, this.sub[i], this.sub2[i]);
+    }
+    if (!info) return false;
+    const s = STATE[t];
+    const cur = s === ST.GAS ? 2 : s === ST.LIQUID ? 1 : 0;
+    let target;
+    if (info.mp === null) target = info.bp !== null && T >= info.bp ? 2 : 0; // sublimes
+    else if (T < info.mp) target = 0;
+    else if (info.bp !== null && T >= info.bp) target = 2;
+    else target = 1;
+    if (target === cur || rnd() >= (EL[m].pp ?? 0.05)) return false;
+    const [nt, nc] = represent(m, target);
+    this.transform(i, nt, true);
+    this.ctype[i] = nc;
+    return true;
+  }
+
   phase(i, from, tr) {
     let to = tr.to;
     // Brine here is salt and water in equal parts, so boiling or freezing it
     // gives back the salt half the time (conserving the salt that went in).
-    if (from === E.SALTWATER && rnd() < 0.5) to = E.SALT;
-    if (to === E.EMPTY) { this.remove(i); return; }
-    this.transform(i, to);
-    if (to === E.LAVA) this.ctype[i] = tr.ctype || from;
+    if (from === E_SALTWATER && rnd() < 0.5) to = E_SALT;
+    if (to === E_EMPTY) { this.remove(i); return; }
+    this.transform(i, to, to === E_SALT);
+    if (to === E_LAVA) this.ctype[i] = tr.ctype || from;
   }
 
   // ---------- combustion ----------
@@ -184,10 +249,10 @@ export class World {
   // Does this cell touch a source of oxygen (open air, O₂, or flame)?
   hasAir(x, y) {
     const { w, h, type } = this;
-    if (y > 0) { const t = type[(y - 1) * w + x]; if (t === 0 || t === E.OXYGEN || t === E.FIRE) return true; }
-    if (y < h - 1) { const t = type[(y + 1) * w + x]; if (t === 0 || t === E.OXYGEN || t === E.FIRE) return true; }
-    if (x > 0) { const t = type[y * w + x - 1]; if (t === 0 || t === E.OXYGEN || t === E.FIRE) return true; }
-    if (x < w - 1) { const t = type[y * w + x + 1]; if (t === 0 || t === E.OXYGEN || t === E.FIRE) return true; }
+    if (y > 0) { const t = type[(y - 1) * w + x]; if (t === 0 || t === E_OXYGEN || t === E_FIRE) return true; }
+    if (y < h - 1) { const t = type[(y + 1) * w + x]; if (t === 0 || t === E_OXYGEN || t === E_FIRE) return true; }
+    if (x > 0) { const t = type[y * w + x - 1]; if (t === 0 || t === E_OXYGEN || t === E_FIRE) return true; }
+    if (x < w - 1) { const t = type[y * w + x + 1]; if (t === 0 || t === E_OXYGEN || t === E_FIRE) return true; }
     return false;
   }
 
@@ -214,15 +279,20 @@ export class World {
   // Turn a finished burning/reacting particle into one of its products.
   becomeProduct(i, list, fuel) {
     const [to, , ctype] = pick(list);
-    if (to === E.EMPTY) { this.remove(i); return; }
+    if (to === -1) { // the burning element's own oxide
+      const [ot, os] = oxideOf(fuel);
+      this.setCompound(i, ot, os);
+      return;
+    }
+    if (to === E_EMPTY) { this.remove(i); return; }
     this.transform(i, to);
     if (ctype) this.ctype[i] = ctype;
-    else if (to === E.FIRE) this.ctype[i] = fuel;
+    else if (to === E_FIRE) this.ctype[i] = fuel;
   }
 
   // Flames remember their fuel (ctype), so only carbon fuels leave smoke and CO₂.
   spawnFire(j, fuel) {
-    this.create(j, E.FIRE);
+    this.create(j, E_FIRE);
     this.ctype[j] = fuel;
   }
 
@@ -244,20 +314,26 @@ export class World {
       if (isWater(t2)) {
         if (d.waterReactive) {
           // Burning Mg/Na strips oxygen from water: M + H₂O → MO + H₂
-          if (rnd() < 0.2) { this.transform(j, E.HYDROGEN); temp[j] = 700; }
+          if (rnd() < 0.2) { this.transform(j, E_HYDROGEN); temp[j] = 700; }
         } else if (!d.selfOxidizing && !d.waterproofFire && rnd() < 0.3) {
           life[i] = 0;
           temp[i] = Math.min(temp[i], d.ignite - 80);
-          if (rnd() < 0.3) this.transform(j, E.STEAM);
+          if (rnd() < 0.3) this.transform(j, E_STEAM);
           return false;
         }
-      } else if (t2 === E.CO2) {
+      } else if (t2 === E_CO2) {
         if (!d.selfOxidizing && !d.waterReactive && rnd() < 0.3) {
           life[i] = 0;
           temp[i] = Math.min(temp[i], d.ignite - 80);
           return false;
         }
-      } else if (t2 === E.OXYGEN) {
+      } else if (type[i] === E_HYDROGEN && EL[t2].halogen >= 2) {
+        // Hydrogen also burns in chlorine (and fluorine, bromine): H₂ + Cl₂ → 2HCl
+        this.setCompound(i, E_HXGAS, 0, t2);
+        this.setCompound(j, E_HXGAS, 0, t2);
+        temp[i] = temp[j] = 1200;
+        return true;
+      } else if (t2 === E_OXYGEN) {
         // Pure oxygen: consumed, and the fire burns hotter and faster.
         if (rnd() < 0.3) {
           this.remove(j);
@@ -285,7 +361,7 @@ export class World {
     const r2 = r * r;
     const products = d.products;
     const i0 = y * w + x;
-    this.create(i0, E.FIRE);
+    this.create(i0, E_FIRE);
     temp[i0] = 400 + power * 180;
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
@@ -304,7 +380,7 @@ export class World {
         } else if (t2 === 0 || (!d2.strong && rnd() < fall * 0.5)) {
           if (rnd() < fall) {
             // Mostly fireball, plus some of the real reaction products.
-            this.create(j, products && rnd() < 0.3 ? products[(rnd() * products.length) | 0] : E.FIRE);
+            this.create(j, products && rnd() < 0.3 ? products[(rnd() * products.length) | 0] : E_FIRE);
           } else if (t2 !== 0) {
             this.remove(j);
           }
@@ -322,7 +398,8 @@ export class World {
     const L = spark[i];
     if (L > 0) {
       if (L === SPARK) {
-        if (type[i] === E.LAMP) ctype[i] = 16;
+        if (type[i] === E_LAMP) ctype[i] = 16;
+        else if (type[i] === E_SALTWATER) this.electrolyze(x, y, i);
         for (let k = 0; k < 4; k++) {
           const nx = x + N4[k][0], ny = y + N4[k][1];
           if (!this.inb(nx, ny)) continue;
@@ -342,7 +419,7 @@ export class World {
       }
       spark[i] = L - 1;
     }
-    if (ctype[i] > 0 && type[i] === E.LAMP) ctype[i]--;
+    if (ctype[i] > 0 && type[i] === E_LAMP) ctype[i]--;
   }
 
   // ---------- movement ----------
@@ -407,8 +484,15 @@ export class World {
 
   // Gases drift randomly, biased up or down by buoyancy: their density at
   // their current temperature compared with room-temperature air.
+  // Ideal-gas density at the particle's temperature (reference values at ~22 °C).
+  gasDensity(i, t) {
+    const T = this.temp[i];
+    const d0 = EL[t].generic || t === E_HXGAS ? gasDensityOf(t, this.ctype[i], this.sub[i], this.sub2[i]) : DENSITY[t];
+    return d0 * 295 / (T + 273 > 20 ? T + 273 : 20);
+  }
+
   moveGas(x, y, i, t) {
-    const rho = gasDensity(t, this.temp[i]);
+    const rho = this.gasDensity(i, t);
     let rel = (AIR_DENSITY - rho) / AIR_DENSITY;
     if (rel < -1) rel = -1; else if (rel > 1) rel = 1;
     const up = Math.min(0.9, Math.max(0.03, 0.33 + 0.5 * rel));
@@ -424,7 +508,7 @@ export class World {
     if (t2 === 0) {
       this.swap(i, j);
     } else if (isGas(t2) && rnd() < 0.5) {
-      const rho2 = gasDensity(t2, this.temp[j]);
+      const rho2 = this.gasDensity(j, t2);
       if ((dy < 0 && rho < rho2) || (dy > 0 && rho > rho2)) this.swap(i, j);
     }
   }
@@ -465,7 +549,7 @@ export class World {
         }
         // Open air and gases slowly return to room temperature.
         if (ti === 0) temp[i] += (AMBIENT - temp[i]) * 0.004;
-        else if (STATE[ti] === ST.GAS) temp[i] += (AMBIENT - temp[i]) * 0.006;
+        else if (STATE[ti] === ST.GAS) temp[i] += (AMBIENT - temp[i]) * 0.002;
       }
     }
   }
@@ -483,12 +567,12 @@ export class World {
     }
   }
 
-  paint(cx, cy, r, t, replace) {
+  paint(cx, cy, r, t, replace, sub = 0, sub2 = 0) {
     const solid = STATE[t] === ST.SOLID;
     this.forBrush(cx, cy, r, (i) => {
       if (this.type[i] !== 0 && !replace) return;
       if (!solid && r > 0 && rnd() > 0.5) return;
-      this.create(i, t);
+      this.create(i, t, sub, sub2);
     });
   }
 
@@ -513,11 +597,13 @@ export class World {
   }
 
   // ---------- save / load ----------
+  // Format "GRN2": header, then per cell: type, ctype, temperature (int16), sub, sub2.
+  // "GRN1" files (no sub/sub2) still load.
 
   serialize() {
     const n = this.w * this.h;
-    const out = new Uint8Array(8 + n * 4);
-    out.set([71, 82, 78, 49]); // "GRN1"
+    const out = new Uint8Array(8 + n * 6);
+    out.set([71, 82, 78, 50]); // "GRN2"
     const dv = new DataView(out.buffer);
     dv.setUint16(4, this.w, true);
     dv.setUint16(6, this.h, true);
@@ -526,33 +612,42 @@ export class World {
     const temps = new Int16Array(n);
     for (let i = 0; i < n; i++) temps[i] = Math.round(this.temp[i]);
     out.set(new Uint8Array(temps.buffer), 8 + n * 2);
+    out.set(this.sub, 8 + n * 4);
+    out.set(this.sub2, 8 + n * 5);
     return out;
   }
 
   deserialize(buf) {
-    if (buf.length < 8 || buf[0] !== 71 || buf[1] !== 82 || buf[2] !== 78 || buf[3] !== 49) {
+    if (buf.length < 8 || buf[0] !== 71 || buf[1] !== 82 || buf[2] !== 78 || (buf[3] !== 49 && buf[3] !== 50)) {
       throw new Error('Not a sandbox save file');
     }
+    const v2 = buf[3] === 50;
     const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
     const sw = dv.getUint16(4, true), sh = dv.getUint16(6, true);
     const sn = sw * sh;
-    if (buf.length < 8 + sn * 4) throw new Error('Save file is truncated');
+    if (buf.length < 8 + sn * (v2 ? 6 : 4)) throw new Error('Save file is truncated');
     const temps = new Int16Array(buf.slice(8 + sn * 2, 8 + sn * 4).buffer);
     this.clear();
     const maxT = EL.length;
+    const ok = (v) => (v < maxT ? v : 0);
     for (let y = 0; y < Math.min(sh, this.h); y++) {
       for (let x = 0; x < Math.min(sw, this.w); x++) {
         const s = y * sw + x, i = y * this.w + x;
         const t = buf[8 + s];
         if (t >= maxT) continue;
         if (t) this.create(i, t);
-        const c = buf[8 + sn + s];
-        this.ctype[i] = c < maxT ? c : 0;
+        this.ctype[i] = ok(buf[8 + sn + s]);
         this.temp[i] = temps[s];
+        if (v2) {
+          this.sub[i] = ok(buf[8 + sn * 4 + s]);
+          this.sub2[i] = ok(buf[8 + sn * 5 + s]);
+        }
       }
     }
   }
 }
+
+Object.assign(World.prototype, reactionMethods);
 
 // ---------- per-element behaviours ----------
 // Each runs after the generic rules and returns true when the particle should
@@ -565,8 +660,8 @@ const behaviours = {
       const fuel = this.ctype[i];
       const r = rnd();
       if (fuel && !EL[fuel].carbon) this.remove(i);
-      else if (r < 0.12) this.transform(i, E.SMOKE);
-      else if (r < 0.16) this.transform(i, E.CO2);
+      else if (r < 0.12) this.transform(i, E_SMOKE);
+      else if (r < 0.16) this.transform(i, E_CO2);
       else this.remove(i);
       return true;
     }
@@ -579,14 +674,17 @@ const behaviours = {
       if (!t2) continue;
       if (isWater(t2)) {
         this.remove(i);
-        if (rnd() < 0.2) this.transform(j, E.STEAM);
+        if (rnd() < 0.2) this.transform(j, E_STEAM);
         return true;
       }
-      if (t2 === E.CO2) {
+      if (t2 === E_CO2) {
         if (rnd() < 0.4) { this.remove(i); return true; }
-      } else if (t2 === E.OXYGEN) {
+      } else if (t2 === E_OXYGEN) {
         if (rnd() < 0.5) { this.remove(j); life[i] += 8; temp[i] += 200; }
       } else {
+        // Flame test: metal salts colour the flame (Na yellow, Cu green, Sr red, ...).
+        const m = t2 === E_SALT || t2 === E_SALTWATER ? subOf(t2, this.sub[j]) : t2;
+        if (EL[m].burnColor && !this.ctype[i]) this.ctype[i] = m;
         this.ignite(j, temp[i]);
       }
     }
@@ -598,103 +696,15 @@ const behaviours = {
     return false;
   },
 
-  // Molten material: solidifies at its own freezing point, and molten sodium
-  // still reacts with water.
+  // Molten material without listed melting points (rock, glass, brick, rust)
+  // solidifies at its freezing point. Others are handled by genericPhase.
   LAVA(x, y, i) {
-    const c = this.ctype[i] || E.STONE;
+    const c = this.ctype[i] || E_STONE;
     const cd = EL[c];
+    if (cd.hasPhase && cd.id !== E_STONE) return false;
     const freeze = cd.freeze ?? (cd.high ? cd.high.t - 20 : 1000);
     if (this.temp[i] < freeze && rnd() < 0.05) {
-      this.transform(i, c);
-      return true;
-    }
-    if (c === E.SODIUM) return behaviours.SODIUM.call(this, x, y, i);
-    return false;
-  },
-
-  // Hydrochloric acid (HCl). Real reactions only:
-  //   Fe + 2HCl → FeCl₂ + H₂         Mg + 2HCl → MgCl₂ + H₂ (faster)
-  //   2Na + 2HCl → 2NaCl + H₂        Fe₂O₃ + 6HCl → 2FeCl₃ + 3H₂O
-  //   NaHCO₃ + HCl → NaCl + H₂O + CO₂   NaOH + HCl → NaCl + H₂O (+ heat)
-  ACID(x, y, i) {
-    const j = this.randN4(x, y);
-    if (j < 0) return false;
-    const { type, temp } = this;
-    switch (type[j]) {
-      case E.METAL:
-        if (rnd() < 0.01) {
-          this.transform(j, E.HYDROGEN);
-          this.transform(i, E.WATER); // spent acid: iron chloride solution
-          temp[i] += 5;
-          return true;
-        }
-        break;
-      case E.MAGNESIUM:
-        if (rnd() < 0.06) {
-          this.transform(j, E.HYDROGEN);
-          this.transform(i, E.WATER);
-          temp[i] += 30;
-          return true;
-        }
-        break;
-      case E.SODIUM:
-        if (rnd() < 0.3) {
-          this.transform(j, E.HYDROGEN);
-          temp[j] = 650;
-          this.transform(i, E.SALTWATER);
-          temp[i] += 100;
-          return true;
-        }
-        break;
-      case E.RUST:
-        if (rnd() < 0.03) {
-          this.remove(j);
-          this.transform(i, E.WATER);
-          return true;
-        }
-        break;
-      case E.BAKINGSODA:
-        if (rnd() < 0.2) {
-          this.transform(j, E.CO2);
-          this.transform(i, E.SALTWATER);
-          return true;
-        }
-        break;
-      case E.LYE:
-        if (rnd() < 0.2) {
-          this.transform(i, E.SALTWATER);
-          this.transform(j, E.SALTWATER);
-          temp[i] += 25;
-          temp[j] += 25;
-          return true;
-        }
-        break;
-    }
-    return false;
-  },
-
-  // 2Na + 2H₂O → 2NaOH + H₂, strongly exothermic: the hydrogen usually ignites.
-  SODIUM(x, y, i) {
-    const j = this.randN4(x, y);
-    if (j < 0) return false;
-    const t2 = this.type[j];
-    if (isWater(t2) && rnd() < 0.15) {
-      this.transform(j, E.LYE);
-      this.temp[j] += 120;
-      this.transform(i, E.HYDROGEN);
-      this.temp[i] = 650;
-      return true;
-    }
-    return false;
-  },
-
-  // Iron rusts slowly in water and about five times faster in brine.
-  METAL(x, y, i) {
-    const j = this.randN4(x, y);
-    if (j < 0) return false;
-    const t2 = this.type[j];
-    if ((t2 === E.WATER && rnd() < 0.0003) || (t2 === E.SALTWATER && rnd() < 0.0015)) {
-      this.transform(i, E.RUST);
+      this.transform(i, c, true);
       return true;
     }
     return false;
@@ -705,29 +715,8 @@ const behaviours = {
     const j = this.randN4(x, y);
     if (j < 0) return false;
     const t2 = this.type[j];
-    if (t2 === E.WATER && rnd() < 0.02) this.transform(j, E.PLANT);
-    else if (t2 === E.CO2 && rnd() < 0.05) this.transform(j, E.OXYGEN);
-    return false;
-  },
-
-  // Salt dissolves in water (making brine), and melts ice down to the
-  // brine's -21 °C eutectic point. Melting ice this way absorbs heat.
-  SALT(x, y, i) {
-    const j = this.randN4(x, y);
-    if (j < 0) return false;
-    const t2 = this.type[j];
-    if (t2 === E.WATER && rnd() < 0.03) {
-      this.transform(j, E.SALTWATER);
-      this.transform(i, E.SALTWATER);
-      return true;
-    }
-    if ((t2 === E.ICE || t2 === E.SNOW) && this.temp[j] > -21 && rnd() < 0.01) {
-      this.transform(j, E.SALTWATER);
-      this.transform(i, E.SALTWATER);
-      this.temp[i] -= 8;
-      this.temp[j] -= 8;
-      return true;
-    }
+    if (t2 === E_WATER && rnd() < 0.02) this.transform(j, E_PLANT);
+    else if (t2 === E_CO2 && rnd() < 0.05) this.transform(j, E_OXYGEN);
     return false;
   },
 
@@ -737,15 +726,21 @@ const behaviours = {
       for (let k = 0; k < 8; k++) {
         const nx = x + N8[k][0], ny = y + N8[k][1];
         if (!this.inb(nx, ny)) continue;
-        const t2 = type[ny * w + nx];
-        if (t2 && t2 !== E.CLONE && t2 !== E.WALL && t2 !== E.VOID) { ctype[i] = t2; break; }
+        const j = ny * w + nx;
+        const t2 = type[j];
+        if (t2 && t2 !== E_CLONE && t2 !== E_WALL && t2 !== E_VOID) {
+          ctype[i] = t2;
+          this.sub[i] = this.sub[j];
+          this.sub2[i] = this.sub2[j];
+          break;
+        }
       }
     } else if (rnd() < 0.5) {
       const [dx, dy] = N8[(rnd() * 8) | 0];
       const nx = x + dx, ny = y + dy;
       if (this.inb(nx, ny)) {
         const j = ny * w + nx;
-        if (type[j] === 0) this.create(j, ctype[i]);
+        if (type[j] === 0) this.create(j, ctype[i], this.sub[i], this.sub2[i]);
       }
     }
     return true;

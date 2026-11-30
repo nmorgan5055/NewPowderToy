@@ -46,6 +46,21 @@
     </div>
   </section>
 
+  <dialog id="ptable" class="ptable" aria-label="Periodic table">
+    <div class="ptable-head">
+      <h2>Periodic table</h2>
+      <div class="legend">
+        <span class="pt-alkali">Alkali</span><span class="pt-alkaline">Alkaline earth</span><span class="pt-transition">Transition</span>
+        <span class="pt-post">Post-transition</span><span class="pt-metalloid">Metalloid</span><span class="pt-nonmetal">Nonmetal</span>
+        <span class="pt-halogen">Halogen</span><span class="pt-noble">Noble gas</span><span class="pt-lanthanide">Lanthanide</span>
+        <span class="pt-actinide">Actinide</span>
+      </div>
+      <button id="ptable-close" aria-label="Close">Close</button>
+    </div>
+    <div class="ptable-scroll"><div class="ptable-grid" id="ptable-grid"></div></div>
+    <p class="ptable-info" id="ptable-info">All 94 naturally occurring elements. Hover for details, click to draw with one.</p>
+  </dialog>
+
   <dialog id="help">
     <form method="dialog">
       <h2>How to play</h2>
@@ -54,10 +69,16 @@
         <li><b>Left drag</b> — draw the selected element or tool</li>
         <li><b>Right drag</b> — erase</li>
         <li><b>Mouse wheel</b> or <kbd>[</kbd> <kbd>]</kbd> — brush size</li>
-        <li><kbd>Space</kbd> pause · <kbd>F</kbd> step one frame · <kbd>H</kbd> heat view</li>
+        <li><kbd>Space</kbd> pause · <kbd>F</kbd> step one frame · <kbd>H</kbd> heat view · <kbd>P</kbd> periodic table</li>
       </ul>
       <h3>Things to try</h3>
       <ul>
+        <li>Drop Caesium or Potassium into water, or leave Caesium out in the air.</li>
+        <li>Put Iron into Copper sulfate solution and watch copper plate out. Copper in Silver nitrate grows silver.</li>
+        <li>Mix Silver nitrate with Brine, or Lead nitrate with Potassium iodide, for a precipitate.</li>
+        <li>Heat Limestone to make quicklime, then add water. Heat Copper oxide next to Carbon to smelt copper.</li>
+        <li>Release Chlorine onto Sodium, or onto Potassium iodide solution. Fluorine attacks almost anything.</li>
+        <li>Pass a spark through Neon, Argon or Xenon. Electrolyse brine with a Battery and Copper wire.</li>
         <li>Drop Sodium into water. It makes lye and hydrogen, and the hydrogen ignites.</li>
         <li>Pour Acid onto Baking Soda and watch the CO₂ pool on the floor. Then try lighting a fire in it.</li>
         <li>Light Thermite with ordinary Fire (it won't light), then with burning Magnesium.</li>

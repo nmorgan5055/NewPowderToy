@@ -1,4 +1,5 @@
-import { ELEMENTS as EL, E, CATEGORIES, TOOLS, AMBIENT } from './elements.js';
+import { ELEMENTS as EL, E, CATEGORIES, TOOLS, AMBIENT, BY_Z } from './elements.js';
+import { nameOf, formulaOf, colorOf, materialOf } from './chem.js';
 import { World } from './sim.js';
 import { render, drawBrush, brushOutline } from './render.js';
 
@@ -22,7 +23,7 @@ const state = {
   heatView: false,
   brush: 4,
   replace: false,
-  selected: { kind: 'el', id: E.SAND },
+  selected: { kind: 'el', id: E.SAND, sub: 0, sub2: 0 },
   tab: 'powders',
 };
 
@@ -48,19 +49,33 @@ const itemsEl = $('items');
 const infoEl = $('info');
 const rgb = (c) => `rgb(${c[0]} ${c[1]} ${c[2]})`;
 
+const recent = CATEGORIES.find((c) => c.periodic).items.slice();
+
+function elItem(o) {
+  const d = EL[o.id];
+  const name = o.name ?? nameOf(o.id, 0, o.sub, o.sub2);
+  const formula = d.compound ? formulaOf(o.id, 0, o.sub, o.sub2) : d.formula;
+  const desc = formula && formula !== name ? `${formula}. ${d.desc ?? ''}` : d.desc ?? '';
+  return { kind: 'el', id: o.id, sub: o.sub || 0, sub2: o.sub2 || 0, name, color: colorOf(o.id, 0, o.sub || 0, o.sub2 || 0), desc };
+}
+
 function itemsFor(cat) {
   if (cat === 'tools') return TOOLS.map((t) => ({ kind: 'tool', id: t.id, name: t.name, color: t.color, desc: t.desc }));
   const c = CATEGORIES.find((k) => k.id === cat);
-  return c.items.map((id) => {
-    const d = EL[id];
-    const desc = d.formula ? `${d.formula}. ${d.desc}` : d.desc;
-    return { kind: 'el', id, name: d.name, color: d.color, desc };
-  });
+  return (c.periodic ? recent : c.items).map(elItem);
+}
+
+const sameItem = (a, b) => a.kind === b.kind && a.id === b.id && (a.sub || 0) === (b.sub || 0) && (a.sub2 || 0) === (b.sub2 || 0);
+
+function select(it) {
+  state.selected = { kind: it.kind, id: it.id, sub: it.sub || 0, sub2: it.sub2 || 0, name: it.name };
+  buildItems();
+  showInfo(`<b>${it.name}</b> — ${it.desc || ''}`);
 }
 
 function selectedName() {
   const s = state.selected;
-  return s.kind === 'el' ? EL[s.id].name : TOOLS.find((t) => t.id === s.id).name;
+  return s.kind === 'el' ? s.name ?? EL[s.id].name : TOOLS.find((t) => t.id === s.id).name;
 }
 
 function buildTabs() {
@@ -77,6 +92,14 @@ function buildTabs() {
 
 function buildItems() {
   itemsEl.innerHTML = '';
+  const cat = CATEGORIES.find((k) => k.id === state.tab);
+  if (cat?.periodic) {
+    const b = document.createElement('button');
+    b.className = 'el ptable-open';
+    b.textContent = 'Periodic table…';
+    b.addEventListener('click', openPeriodic);
+    itemsEl.append(b);
+  }
   for (const it of itemsFor(state.tab)) {
     const b = document.createElement('button');
     b.className = 'el';
@@ -84,16 +107,66 @@ function buildItems() {
     b.innerHTML = `<span class="sw"></span>`;
     b.append(it.name);
     b.title = it.desc || '';
-    const sel = state.selected.kind === it.kind && state.selected.id === it.id;
-    b.setAttribute('aria-pressed', String(sel));
-    b.addEventListener('click', () => {
-      state.selected = { kind: it.kind, id: it.id };
-      buildItems();
-      showInfo(`<b>${it.name}</b> — ${it.desc || ''}`);
-    });
+    b.setAttribute('aria-pressed', String(sameItem(state.selected, it)));
+    b.addEventListener('click', () => select(it));
     b.addEventListener('mouseenter', () => showInfo(`<b>${it.name}</b> — ${it.desc || ''}`));
     itemsEl.append(b);
   }
+}
+
+// ---------- periodic table picker ----------
+
+const ptable = $('ptable');
+const ptableGrid = $('ptable-grid');
+const ptableInfo = $('ptable-info');
+
+function gridPos(z) {
+  // [row, column] in the standard 18-column layout, with the f-block below.
+  if (z === 1) return [1, 1];
+  if (z === 2) return [1, 18];
+  const periods = [[3, 10, 2], [11, 18, 3], [19, 36, 4], [37, 54, 5], [55, 86, 6], [87, 118, 7]];
+  for (const [a, b, p] of periods) {
+    if (z < a || z > b) continue;
+    const k = z - a;
+    if (p <= 3) return [p, k < 2 ? k + 1 : k + 11];
+    if (p <= 5) return [p, k + 1];
+    if (k < 2) return [p, k + 1];
+    if (k < 17) return [p + 3, k + 2]; // La–Lu / Ac–Lr row
+    return [p, k - 14];
+  }
+  return [1, 1];
+}
+
+function buildPeriodic() {
+  ptableGrid.innerHTML = '';
+  for (let z = 1; z < BY_Z.length; z++) {
+    const id = BY_Z[z];
+    const d = EL[id];
+    const [row, col] = gridPos(z);
+    const b = document.createElement('button');
+    b.className = `pt pt-${d.chem}`;
+    b.style.gridRow = String(row);
+    b.style.gridColumn = String(col);
+    b.innerHTML = `<span class="z">${z}</span><span class="sym">${d.sym}</span>`;
+    b.title = `${d.name}: ${d.desc}`;
+    b.addEventListener('mouseenter', () => { ptableInfo.innerHTML = `<b>${d.name}</b> (${d.formula}) — ${d.desc}`; });
+    b.addEventListener('focus', () => { ptableInfo.innerHTML = `<b>${d.name}</b> (${d.formula}) — ${d.desc}`; });
+    b.addEventListener('click', () => {
+      const idx = recent.findIndex((r) => r.id === id);
+      if (idx >= 0) recent.splice(idx, 1);
+      recent.unshift({ id, sub: 0, sub2: 0 });
+      state.tab = 'elements';
+      buildTabs();
+      select(elItem({ id }));
+      ptable.close();
+    });
+    ptableGrid.append(b);
+  }
+}
+
+function openPeriodic() {
+  if (!ptableGrid.childElementCount) buildPeriodic();
+  ptable.showModal();
 }
 
 let infoLock = 0;
@@ -120,7 +193,7 @@ function applyBrush(x, y, erase) {
   const r = state.brush;
   const s = state.selected;
   if (erase || (s.kind === 'tool' && s.id === 'erase')) return world.erase(x, y, r);
-  if (s.kind === 'el') return world.paint(x, y, r, s.id, state.replace);
+  if (s.kind === 'el') return world.paint(x, y, r, s.id, state.replace, s.sub, s.sub2);
   if (s.id === 'heat') return world.heat(x, y, r, 20);
   if (s.id === 'cool') return world.heat(x, y, r, -20);
   if (s.id === 'spark') return world.spark(x, y, r);
@@ -198,14 +271,16 @@ $('btn-clear').addEventListener('click', () => {
 $('btn-demo').addEventListener('click', () => { loadDemo(); toast('Demo scene loaded'); });
 
 const help = $('help');
+$('ptable-close').addEventListener('click', () => ptable.close());
 $('btn-help').addEventListener('click', () => help.showModal());
 
 document.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || help.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement || help.open || ptable.open || e.ctrlKey || e.metaKey || e.altKey) return;
   switch (e.key) {
     case ' ': e.preventDefault(); setPaused(!state.paused); break;
     case 'f': case 'F': setPaused(true); state.stepOnce = true; break;
     case 'h': case 'H': toggleHeat(); break;
+    case 'p': case 'P': openPeriodic(); break;
     case '[': setBrush(state.brush - 1); break;
     case ']': setBrush(state.brush + 1); break;
   }
@@ -350,11 +425,15 @@ function hoverInfo() {
   }
   const i = pointer.y * W + pointer.x;
   const t = world.type[i];
-  let name = EL[t].name;
-  if (t === E.LAVA && world.ctype[i] && world.ctype[i] !== E.STONE) name = `Molten ${EL[world.ctype[i]].name.toLowerCase()}`;
-  else if (t && EL[t].formula) name += ` (${EL[t].formula})`;
-  if (t === E.CLONE && world.ctype[i]) name = `Cloner (${EL[world.ctype[i]].name})`;
-  if (EL[t].flammable && world.life[i] > 0) name += ' (burning)';
+  const d = EL[t];
+  const ct = world.ctype[i], sb = world.sub[i], sb2 = world.sub2[i];
+  let name = nameOf(t, ct, sb, sb2);
+  const formula = t ? formulaOf(t, ct, sb, sb2) : '';
+  if (formula && formula !== name) name += ` (${formula})`;
+  if (t === E.CLONE && ct) name = `Cloner (${nameOf(ct, 0, sb, sb2)})`;
+  if (d.flammable && world.life[i] > 0) name += ' (burning)';
+  const m = t ? materialOf(t, ct) : 0;
+  if (m && EL[m].radioactive) name += ' ☢';
   infoEl.innerHTML = `<b>${name}</b> · ${Math.round(world.temp[i])}°C · ${pointer.x}, ${pointer.y}`;
 }
 

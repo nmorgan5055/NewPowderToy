@@ -30,55 +30,63 @@ python3 -m http.server 8000
 | `Space` | Pause / resume |
 | `F` | Step one frame |
 | `H` | Heat view |
+| `P` | Periodic table |
 
 **Save/Load** keep one sandbox in your browser. **Export/Import** save and open `.grn` files.
 
 ## Elements
 
-- **Powders:** Sand, Salt, Snow, Stone, Ash, Rust, Baking Soda, Dry Ice, Magnesia
-- **Liquids:** Water, Brine, Oil, Hydrochloric Acid, Lye, Lava, Liquid N₂
-- **Gases:** Fire, Steam, Smoke, Methane, Hydrogen, Oxygen, CO₂
+All **94 naturally occurring elements**, from hydrogen to plutonium, are in the **Elements** tab. Press **Periodic table…** or the `P` key to open them. Each one uses real data: atomic mass, melting and boiling points, density, electrode potential, oxidation states, flame colour, and whether it is radioactive.
+
+The other tabs hold everyday materials and prepared chemicals:
+
+- **Powders:** Sand, Salt, Snow, Stone, Ash, Rust, Baking Soda, Dry Ice, Magnesia, Carbon, Sulfur
+- **Liquids:** Water, Brine, Oil, Hydrochloric Acid, Lye, Lava, Liquid N₂, Mercury, Bromine
+- **Gases:** Fire, Steam, Smoke, Methane, Hydrogen, Oxygen, Nitrogen, CO₂, Helium, Chlorine
 - **Solids:** Wall, Brick, Wood, Plant, Glass, Ice
-- **Metals:** Iron, Copper, Sodium, Magnesium
+- **Chemicals:** hydrochloric, sulfuric, nitric and hydrofluoric acid; lye; limewater; baking soda; limestone; quicklime; copper oxide; solutions of copper sulfate, silver nitrate, lead nitrate, potassium iodide and barium chloride; SO₂; H₂S
 - **Explosive:** Gunpowder, Nitroglycerin, TNT, Thermite
-- **Electric:** Battery, Lamp, Iron, Copper
+- **Electric:** Battery, Lamp, Iron, Copper, Neon, Argon
 - **Special:** Cloner, Void, Heater, Cooler
 - **Tools:** Eraser, Heat, Cool, Spark
 
-## Chemistry
+## How the chemistry works
 
-Melting, boiling and ignition points, densities, and reaction products come from real data. Some of the reactions:
+**Compounds are built from elements.** Each compound particle records which elements it contains (for example a cation and an anion). Its formula, name, colour, melting and boiling points, and gas density are all worked out from that. Iron + chlorine gives iron(III) chloride, FeCl₃. Sulfur + fluorine gives sulfur hexafluoride, SF₆, which is heavier than air because its molar mass is 146 g/mol.
 
-| Reaction | What happens in the game |
+**Phases follow each material's real melting and boiling points.** Iron melts at 1538 °C, gallium at 29.8 °C, and mercury freezes at -38.8 °C. Liquid nitrogen can liquefy oxygen. Carbon and arsenic sublimate. Molten or vaporised material keeps reacting as what it is: molten sodium still reacts, and metal vapour burns in air.
+
+**Reactions come from general rules, not a list of pairs:**
+
+| Rule | Examples |
 | --- | --- |
-| 2Na + 2H₂O → 2NaOH + H₂ | Sodium floats on water, makes lye, and the hot hydrogen ignites. Sodium is stable under oil. |
-| Fe + 2HCl → FeCl₂ + H₂ | Acid dissolves iron (and magnesium, faster) and releases hydrogen bubbles. |
-| NaHCO₃ + HCl → NaCl + H₂O + CO₂ | Baking soda fizzes in acid; the CO₂ sinks and pools because it is heavier than air. |
-| NaOH + HCl → NaCl + H₂O | Lye neutralises acid into brine and gives off heat. |
-| Fe₂O₃ + 2Al → Al₂O₃ + 2Fe | Thermite needs about 1500 °C to ignite (an ordinary flame won't do it, burning magnesium will) and leaves molten iron. |
-| CH₄ + 2O₂ → CO₂ + 2H₂O | Methane burns with a blue flame into CO₂ and steam. Hydrogen burns into water only. |
-| 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂ | Plants turn CO₂ into oxygen. |
-| Iron + water + O₂ → rust | Iron rusts slowly in water and about five times faster in brine. Copper never rusts. |
+| Activity series (electrode potentials) | Metals above hydrogen dissolve in acid and release H₂ (zinc, iron, magnesium). Copper, silver, gold and platinum don't. |
+| Water-reactive metals | Li fizzes, Na melts and the hydrogen ignites, K burns lilac, Rb and Cs explode. Ca, Sr and Ba react steadily. Mg needs hot water. Lanthanides react slowly. |
+| Metal displacement | Iron in copper sulfate plates out copper. Copper in silver nitrate grows silver. Silver in copper sulfate does nothing. |
+| Solubility rules | AgNO₃ + NaCl → AgCl↓. Pb(NO₃)₂ + KI → yellow PbI₂↓. BaCl₂ + H₂SO₄ → BaSO₄↓. CuSO₄ + NaOH → blue Cu(OH)₂↓. |
+| Halogens | Metals burn into halides (Na + Cl₂ → NaCl). Cl₂ displaces iodine from iodide solution. F₂ attacks glass, sulfur, organics and even xenon (XeF₂). H₂ + F₂ explodes; H₂ + Cl₂ needs a spark or heat. |
+| Acids and bases | Neutralisation makes salt solutions and heat. Carbonates fizz CO₂. Sulfides give H₂S. Nitric acid dissolves copper and releases brown NO₂. Hot concentrated sulfuric acid gives SO₂. Sulfuric acid chars wood to carbon. HF etches glass and dissolves titanium, which resists HCl. |
+| Oxides | Burning elements become their own oxides (CaO, ZnO, P₄O₁₀, SO₂…). Quicklime + water gets hot. P₄O₁₀, SO₂ and NO₂ make acids with water. HgO and Ag₂O decompose when heated. |
+| Thermal decomposition | Limestone → quicklime + CO₂ at 825 °C. Baking soda → washing soda + CO₂. Cu(OH)₂ → black CuO. |
+| Smelting | Hot carbon reduces iron, copper, zinc, tin and lead oxides to metal. Hydrogen reduces copper oxide. Aluminium does it by thermite. |
+| Electrolysis | A spark through brine makes H₂, Cl₂ and lye. Copper and silver salts plate out their metal. Pure water doesn't conduct. |
+| Noble gases | Inert. They glow in their real discharge colours when a current passes: neon red-orange, argon violet, xenon blue, helium peach. |
+| Radioactivity | Francium and astatine decay almost at once, radon in about 90 frames, polonium slowly (and self-heats until it melts), radium and actinium glow. Uranium and thorium are radioactive but too slow to see. One frame is about one hour of decay. |
+| Air | Rb and Cs ignite on contact with air, white phosphorus self-heats until it ignites, and other alkali metals tarnish. Store them under oil or water. |
 
-More of the rules:
+**Earlier rules still apply:** fires need air; water doesn't stop oil or metal fires; CO₂ smothers ordinary fires; TNT needs a blast or a spark; gases rise or sink by density and temperature.
 
-- Fires need air. Anything burning that is cut off from air, or covered in CO₂, goes out. Self-oxidising fuels (gunpowder, thermite, magnesium) keep burning anyway, and water or CO₂ only makes burning magnesium and sodium worse.
-- Water doesn't put out an oil fire; CO₂ or dry ice does.
-- TNT only burns in a fire. A blast or an electric spark (a blasting cap) detonates it. Nitroglycerin goes off at 218 °C, from a blast, or from a spark.
-- Hydrochloric acid leaves glass, copper, wood and stone alone.
-- Salt melts ice down to -21 °C, and the brine that forms is colder than the ice was.
-- Gases rise or sink by their real density compared with air, and get lighter as they heat up. Hydrogen shoots up; CO₂ pools on the floor until a fire heats it.
-- Brine boils at 108 °C and freezes at -21 °C, giving back its salt. Liquid nitrogen freezes CO₂ into dry ice, and dry ice turns straight back into gas above -78.5 °C.
-- Molten material remembers what it was: lava cools into stone, molten iron into iron, molten sand into glass.
-
-**Simplified for gameplay:** reaction speeds, heat flow and heat capacity (gases are given more heat capacity than they really have, so the solver stays stable), explosion sizes, and latent heat (boiling and melting don't absorb extra energy). Solids don't fall or float, so ice made by freezing water stays where it formed instead of floating.
+**Simplified for gameplay:** reaction speeds, heat flow, explosion sizes and decay time (compressed to about one hour per frame). Latent heat isn't modelled. Each element has one common oxidation state per kind of compound. Solutions aren't diluted or concentrated. Solid blocks don't fall or float. Nuclear fission isn't modelled (natural uranium can't sustain a chain reaction anyway).
 
 ## Code layout
 
 | File | What it does |
 | --- | --- |
-| `js/elements.js` | Element definitions: colors, density, heat conduction, melting/boiling points, flammability |
-| `js/sim.js` | The simulation grid: movement, heat diffusion, fire, explosions, electricity, save format |
+| `js/periodic.js` | Data for the 94 elements, plus anion, solubility and compound tables |
+| `js/elements.js` | Species definitions: hand-made materials plus generated elements and generic compounds |
+| `js/chem.js` | Works out formulas, names, colours, phase points and gas densities from composition |
+| `js/reactions.js` | Rule-based chemistry: acids, metals, halogens, precipitation, electrolysis, smelting |
+| `js/sim.js` | The simulation grid: movement, heat, phase changes, fire, explosions, electricity, save format |
 | `js/render.js` | Turns the grid into pixels (normal and heat views) |
 | `js/main.js` | UI, input, save/load, demo scene, main loop |
 

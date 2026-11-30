@@ -213,3 +213,34 @@ kbd {
   .info { text-align: left; min-width: 0; flex-basis: 100%; }
   .brush input { width: 110px; }
 }
+
+/* ---------- periodic table ---------- */
+.ptable-open { font-weight: 600; border-color: var(--accent); }
+dialog.ptable { max-width: min(1060px, calc(100vw - 32px)); width: 100%; padding: 16px 20px; }
+.ptable-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.ptable-head h2 { margin: 0; font-size: 18px; }
+.ptable-head button { margin-left: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); background: none !important; }
+.legend span::before { content: ''; width: 10px; height: 10px; border-radius: 2px; background: var(--pc); }
+.ptable-scroll { overflow-x: auto; }
+.ptable-grid {
+  display: grid;
+  grid-template-columns: repeat(18, minmax(40px, 1fr));
+  grid-template-rows: repeat(7, auto) 10px repeat(2, auto);
+  gap: 3px;
+  min-width: 760px;
+}
+.pt {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  padding: 3px 5px; min-height: 44px; border-radius: 4px; border: 1px solid transparent;
+  background: color-mix(in srgb, var(--pc) 22%, var(--panel-2)); color: var(--text); white-space: normal;
+}
+.pt:hover, .pt:focus-visible { border-color: var(--pc); background: color-mix(in srgb, var(--pc) 40%, var(--panel-2)); }
+.pt .z { font-size: 10px; color: var(--muted); line-height: 1; }
+.pt .sym { font-size: 16px; font-weight: 600; line-height: 1.1; }
+.ptable-info { margin: 10px 0 0; min-height: 2.8em; color: var(--muted); font-size: 13px; }
+.ptable-info b { color: var(--text); }
+.pt-alkali { --pc: #e0634f; } .pt-alkaline { --pc: #e8a04a; } .pt-transition { --pc: #c9b45a; }
+.pt-post { --pc: #6fb38a; } .pt-metalloid { --pc: #5aa9b0; } .pt-nonmetal { --pc: #5b8fd6; }
+.pt-halogen { --pc: #8f7ad6; } .pt-noble { --pc: #c46fc0; } .pt-lanthanide { --pc: #d07a9a; } .pt-actinide { --pc: #b0705c; }

@@ -1,4 +1,8 @@
 import { ELEMENTS as EL, E, ST, R } from './elements.js';
+import { colorOf } from './chem.js';
+
+// Species whose colour depends on what they are made of.
+const DYN = Uint8Array.from(EL, (d) => (d.compound || d.generic ? 1 : 0));
 
 const BG = [12, 13, 18];
 const pack = (r, g, b) => (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
@@ -35,7 +39,7 @@ for (let k = 0; k < LUT_SIZE; k++) {
 }
 
 export function render(world, buf, heatView) {
-  const { type, temp, life, spark, ctype, shade } = world;
+  const { type, temp, life, spark, ctype, sub, sub2, shade } = world;
   const n = world.w * world.h;
 
   if (heatView) {
@@ -51,7 +55,7 @@ export function render(world, buf, heatView) {
     const t = type[i];
     if (t === 0) { buf[i] = BG_PX; continue; }
     const d = EL[t];
-    const c = d.color;
+    const c = DYN[t] ? colorOf(t, ctype[i], sub[i], sub2[i]) : d.color;
     const v = d.vary ? ((shade[i] - 128) * d.vary) >> 7 : 0;
     let r = c[0] + v, g = c[1] + v, b = c[2] + v;
 
@@ -91,11 +95,13 @@ export function render(world, buf, heatView) {
           r += (255 - r) * f; g += (238 - g) * f; b += (160 - b) * f;
         }
         break;
-      case R.MOLTEN:
-        // Molten metal, salt, glass... take the colour of what melted; rock lava keeps its own.
-        if (ctype[i] && ctype[i] !== E.STONE) {
-          const mc = EL[ctype[i]].color;
-          r = mc[0] + v; g = mc[1] + v; b = mc[2] + v;
+      case R.DISCHARGE:
+        // Noble gas lit up by an electric current.
+        if (spark[i] > 0) {
+          const dc = d.discharge, f = 0.6 + spark[i] / 10;
+          r = BG[0] + (dc[0] - BG[0]) * f; g = BG[1] + (dc[1] - BG[1]) * f; b = BG[2] + (dc[2] - BG[2]) * f;
+          buf[i] = pack(clamp(r), clamp(g), clamp(b));
+          continue;
         }
         break;
       case R.CLONE:
@@ -104,6 +110,13 @@ export function render(world, buf, heatView) {
           r = (r * 2 + cc[0]) / 3; g = (g * 2 + cc[1]) / 3; b = (b * 2 + cc[2]) / 3;
         }
         break;
+    }
+
+    // Radioactive glow (radium, actinium...) and phosphorus's green chemiluminescence.
+    const gl = d.glow || d.chemGlow;
+    if (gl) {
+      const f = 0.25 + Math.random() * 0.35;
+      r += (gl[0] - r) * f; g += (gl[1] - g) * f; b += (gl[2] - b) * f;
     }
 
     // Real gases are mostly invisible; draw them faintly.
