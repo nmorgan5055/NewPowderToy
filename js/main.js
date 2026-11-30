@@ -1,0 +1,390 @@
+import { ELEMENTS as EL, E, CATEGORIES, TOOLS, AMBIENT } from './elements.js';
+import { World } from './sim.js';
+import { render, drawBrush, brushOutline } from './render.js';
+
+const W = 384;
+const H = 240;
+const SAVE_KEY = 'granule.save.v1';
+
+const world = new World(W, H);
+const canvas = document.getElementById('world');
+canvas.width = W;
+canvas.height = H;
+const ctx = canvas.getContext('2d');
+const image = ctx.createImageData(W, H);
+const buf = new Uint32Array(image.data.buffer);
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  paused: false,
+  stepOnce: false,
+  speed: 1,
+  heatView: false,
+  brush: 4,
+  replace: false,
+  selected: { kind: 'el', id: E.SAND },
+  tab: 'powders',
+};
+
+// ---------- canvas sizing ----------
+
+const stage = $('stage');
+function fitCanvas() {
+  const cs = getComputedStyle(stage);
+  const aw = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  let scale = Math.min(aw / W, ah / H);
+  if (scale >= 2) scale = Math.floor(scale);
+  scale = Math.max(scale, 0.25);
+  canvas.style.width = `${Math.floor(W * scale)}px`;
+  canvas.style.height = `${Math.floor(H * scale)}px`;
+}
+new ResizeObserver(fitCanvas).observe(stage);
+
+// ---------- palette ----------
+
+const tabsEl = $('tabs');
+const itemsEl = $('items');
+const infoEl = $('info');
+const rgb = (c) => `rgb(${c[0]} ${c[1]} ${c[2]})`;
+
+function itemsFor(cat) {
+  if (cat === 'tools') return TOOLS.map((t) => ({ kind: 'tool', id: t.id, name: t.name, color: t.color, desc: t.desc }));
+  return EL.filter((d) => d.cat === cat || d.also?.includes(cat))
+    .map((d) => ({ kind: 'el', id: d.id, name: d.name, color: d.color, desc: d.desc }));
+}
+
+function selectedName() {
+  const s = state.selected;
+  return s.kind === 'el' ? EL[s.id].name : TOOLS.find((t) => t.id === s.id).name;
+}
+
+function buildTabs() {
+  tabsEl.innerHTML = '';
+  for (const c of CATEGORIES) {
+    const b = document.createElement('button');
+    b.textContent = c.name;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(c.id === state.tab));
+    b.addEventListener('click', () => { state.tab = c.id; buildTabs(); buildItems(); });
+    tabsEl.append(b);
+  }
+}
+
+function buildItems() {
+  itemsEl.innerHTML = '';
+  for (const it of itemsFor(state.tab)) {
+    const b = document.createElement('button');
+    b.className = 'el';
+    b.style.setProperty('--c', rgb(it.color));
+    b.innerHTML = `<span class="sw"></span>`;
+    b.append(it.name);
+    b.title = it.desc || '';
+    const sel = state.selected.kind === it.kind && state.selected.id === it.id;
+    b.setAttribute('aria-pressed', String(sel));
+    b.addEventListener('click', () => {
+      state.selected = { kind: it.kind, id: it.id };
+      buildItems();
+      showInfo(`<b>${it.name}</b> — ${it.desc || ''}`);
+    });
+    b.addEventListener('mouseenter', () => showInfo(`<b>${it.name}</b> — ${it.desc || ''}`));
+    itemsEl.append(b);
+  }
+}
+
+let infoLock = 0;
+function showInfo(html) {
+  infoEl.innerHTML = html;
+  infoLock = performance.now() + 2500;
+}
+
+// ---------- brush ----------
+
+const brushInput = $('brush');
+const brushOut = $('brush-out');
+let outline = brushOutline(state.brush);
+function setBrush(r) {
+  state.brush = Math.max(0, Math.min(30, r));
+  brushInput.value = state.brush;
+  brushOut.textContent = state.brush;
+  outline = brushOutline(state.brush);
+}
+brushInput.addEventListener('input', () => setBrush(+brushInput.value));
+$('replace').addEventListener('change', (e) => { state.replace = e.target.checked; });
+
+function applyBrush(x, y, erase) {
+  const r = state.brush;
+  const s = state.selected;
+  if (erase || (s.kind === 'tool' && s.id === 'erase')) return world.erase(x, y, r);
+  if (s.kind === 'el') return world.paint(x, y, r, s.id, state.replace);
+  if (s.id === 'heat') return world.heat(x, y, r, 12);
+  if (s.id === 'cool') return world.heat(x, y, r, -12);
+  if (s.id === 'spark') return world.spark(x, y, r);
+}
+
+function applyLine(x0, y0, x1, y1, erase) {
+  const dx = x1 - x0, dy = y1 - y0;
+  const dist = Math.max(Math.abs(dx), Math.abs(dy));
+  const stepLen = Math.max(1, state.brush * 0.5);
+  const steps = Math.ceil(dist / stepLen);
+  for (let k = 1; k <= steps; k++) {
+    applyBrush(Math.round(x0 + (dx * k) / steps), Math.round(y0 + (dy * k) / steps), erase);
+  }
+}
+
+// ---------- pointer input ----------
+
+const pointer = { x: -1, y: -1, inside: false, down: false, erase: false };
+
+function cellFromEvent(e) {
+  const rect = canvas.getBoundingClientRect();
+  return [
+    Math.floor(((e.clientX - rect.left) / rect.width) * W),
+    Math.floor(((e.clientY - rect.top) / rect.height) * H),
+  ];
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  const [x, y] = cellFromEvent(e);
+  Object.assign(pointer, { x, y, inside: true, down: true, erase: e.button === 2 });
+  applyBrush(x, y, pointer.erase);
+});
+canvas.addEventListener('pointermove', (e) => {
+  const [x, y] = cellFromEvent(e);
+  if (pointer.down) applyLine(pointer.x, pointer.y, x, y, pointer.erase);
+  pointer.x = x;
+  pointer.y = y;
+  pointer.inside = true;
+});
+const endPointer = () => { pointer.down = false; };
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('pointerleave', () => { if (!pointer.down) pointer.inside = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setBrush(state.brush + (e.deltaY < 0 ? 1 : -1));
+}, { passive: false });
+
+// ---------- buttons & keys ----------
+
+const pauseBtn = $('btn-pause');
+function setPaused(p) {
+  state.paused = p;
+  pauseBtn.textContent = p ? 'Play' : 'Pause';
+  pauseBtn.setAttribute('aria-pressed', String(p));
+}
+pauseBtn.addEventListener('click', () => setPaused(!state.paused));
+$('btn-step').addEventListener('click', () => { setPaused(true); state.stepOnce = true; });
+$('btn-speed').addEventListener('click', (e) => {
+  state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 3 : 1;
+  e.target.textContent = `Speed ${state.speed}×`;
+});
+const heatBtn = $('btn-heat');
+function toggleHeat() {
+  state.heatView = !state.heatView;
+  heatBtn.setAttribute('aria-pressed', String(state.heatView));
+}
+heatBtn.addEventListener('click', toggleHeat);
+$('btn-clear').addEventListener('click', () => {
+  if (world.count === 0 || confirm('Clear the whole sandbox?')) world.clear();
+});
+$('btn-demo').addEventListener('click', () => { loadDemo(); toast('Demo scene loaded'); });
+
+const help = $('help');
+$('btn-help').addEventListener('click', () => help.showModal());
+
+document.addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement || help.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  switch (e.key) {
+    case ' ': e.preventDefault(); setPaused(!state.paused); break;
+    case 'f': case 'F': setPaused(true); state.stepOnce = true; break;
+    case 'h': case 'H': toggleHeat(); break;
+    case '[': setBrush(state.brush - 1); break;
+    case ']': setBrush(state.brush + 1); break;
+  }
+});
+
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ---------- save / load ----------
+
+async function packWorld() {
+  const raw = world.serialize();
+  if ('CompressionStream' in window) {
+    const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'));
+    const gz = new Uint8Array(await new Response(stream).arrayBuffer());
+    const out = new Uint8Array(gz.length + 1);
+    out[0] = 1;
+    out.set(gz, 1);
+    return out;
+  }
+  const out = new Uint8Array(raw.length + 1);
+  out.set(raw, 1);
+  return out;
+}
+
+async function unpackWorld(bytes) {
+  let raw = bytes.subarray(1);
+  if (bytes[0] === 1) {
+    if (!('DecompressionStream' in window)) throw new Error('This browser cannot open compressed saves');
+    const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'));
+    raw = new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  world.deserialize(raw);
+}
+
+function toBase64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const fromBase64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+$('btn-save').addEventListener('click', async () => {
+  try {
+    localStorage.setItem(SAVE_KEY, toBase64(await packWorld()));
+    toast('Saved in this browser');
+  } catch (err) {
+    toast(`Could not save: ${err.message}`);
+  }
+});
+$('btn-load').addEventListener('click', async () => {
+  try {
+    const s = localStorage.getItem(SAVE_KEY);
+    if (!s) return toast('No saved sandbox yet');
+    await unpackWorld(fromBase64(s));
+    toast('Loaded');
+  } catch (err) {
+    toast(`Could not load: ${err.message}`);
+  }
+});
+$('btn-export').addEventListener('click', async () => {
+  const blob = new Blob([await packWorld()], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `sandbox-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.grn`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+const fileInput = $('file-import');
+$('btn-import').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', async () => {
+  const file = fileInput.files[0];
+  fileInput.value = '';
+  if (!file) return;
+  try {
+    await unpackWorld(new Uint8Array(await file.arrayBuffer()));
+    toast(`Opened ${file.name}`);
+  } catch (err) {
+    toast(`Could not open file: ${err.message}`);
+  }
+});
+
+// ---------- demo scene ----------
+
+function rect(x0, y0, x1, y1, t) {
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (world.inb(x, y)) world.create(y * W + x, t);
+    }
+  }
+}
+
+function loadDemo() {
+  world.clear();
+  // ground
+  rect(0, H - 8, W - 1, H - 1, E.BRICK);
+  // a basin of water with oil floating on top and plants on the rim
+  rect(16, 150, 19, H - 9, E.WALL);
+  rect(140, 150, 143, H - 9, E.WALL);
+  rect(20, 180, 139, H - 9, E.WATER);
+  rect(20, 172, 139, 179, E.OIL);
+  rect(20, 165, 27, 171, E.PLANT);
+  // sand hanging above, ready to fall
+  rect(50, 40, 90, 70, E.SAND);
+  rect(95, 60, 115, 75, E.SALT);
+  // a lamp circuit
+  rect(170, H - 20, 175, H - 9, E.BATTERY);
+  rect(176, H - 12, 245, H - 12, E.METAL);
+  rect(246, H - 18, 253, H - 9, E.LAMP);
+  // a wooden hut on a ledge with a fuse to some TNT
+  rect(255, 200, 340, 203, E.BRICK);
+  rect(285, 170, 288, 199, E.WOOD);
+  rect(330, 170, 333, 199, E.WOOD);
+  rect(282, 166, 336, 169, E.WOOD);
+  rect(300, 190, 318, 199, E.TNT);
+  rect(258, 199, 299, 199, E.GUNPOWDER);
+  // ice block and a lava drip on the right
+  rect(360, 210, 376, H - 9, E.ICE);
+  rect(196, 20, 206, 30, E.LAVA);
+  rect(186, 110, 216, 113, E.GLASS);
+  for (let i = 0; i < W * H; i++) if (!world.type[i]) world.temp[i] = AMBIENT;
+}
+
+// ---------- main loop ----------
+
+let lastTime = performance.now();
+let fpsAcc = 0, fpsFrames = 0;
+const fpsEl = $('stat-fps');
+const countEl = $('stat-count');
+
+function hoverInfo() {
+  if (performance.now() < infoLock) return;
+  if (!pointer.inside || !world.inb(pointer.x, pointer.y)) {
+    infoEl.innerHTML = `Selected: <b>${selectedName()}</b>`;
+    return;
+  }
+  const i = pointer.y * W + pointer.x;
+  const t = world.type[i];
+  let name = EL[t].name;
+  if (t === E.LAVA && world.ctype[i] && world.ctype[i] !== E.STONE) name = `Molten ${EL[world.ctype[i]].name.toLowerCase()}`;
+  if (t === E.CLONE && world.ctype[i]) name = `Cloner (${EL[world.ctype[i]].name})`;
+  if (EL[t].flammable && world.life[i] > 0) name += ' (burning)';
+  infoEl.innerHTML = `<b>${name}</b> · ${Math.round(world.temp[i])}°C · ${pointer.x}, ${pointer.y}`;
+}
+
+function frame(now) {
+  const dt = now - lastTime;
+  lastTime = now;
+  fpsAcc += dt;
+  fpsFrames++;
+
+  if (pointer.down && pointer.inside) applyBrush(pointer.x, pointer.y, pointer.erase);
+
+  if (!state.paused) {
+    for (let s = 0; s < state.speed; s++) world.step();
+  } else if (state.stepOnce) {
+    world.step();
+    state.stepOnce = false;
+  }
+
+  render(world, buf, state.heatView);
+  if (pointer.inside) drawBrush(buf, W, H, pointer.x, pointer.y, outline);
+  ctx.putImageData(image, 0, 0);
+
+  if (fpsAcc > 500) {
+    fpsEl.textContent = `${Math.round((fpsFrames * 1000) / fpsAcc)} fps`;
+    countEl.textContent = `${world.count.toLocaleString()} particles`;
+    fpsAcc = 0;
+    fpsFrames = 0;
+  }
+  if (fpsFrames % 6 === 0) hoverInfo();
+  requestAnimationFrame(frame);
+}
+
+buildTabs();
+buildItems();
+setBrush(state.brush);
+fitCanvas();
+loadDemo();
+requestAnimationFrame(frame);
