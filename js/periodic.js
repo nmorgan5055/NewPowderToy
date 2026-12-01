@@ -142,97 +142,17 @@ export const ELEMENT_DATA = [
 // Elements that exist as molecules of more than one atom (as gas or vapour).
 export const MOLECULE_ATOMS = { H: 2, N: 2, O: 2, F: 2, Cl: 2, Br: 2, I: 2, P: 4, S: 2, As: 4, Se: 2 };
 
-// Halogen reactivity order (F > Cl > Br > I > At) is the `halogen` extra above.
-
-// Anions that salts are built from, keyed by the element that names them.
-// `poly` anions are written in brackets when more than one is needed.
-export const ANIONS = {
-  F: { charge: 1, formula: 'F', name: 'fluoride', acid: 'Hydrofluoric acid', acidFormula: 'HF' },
-  Cl: { charge: 1, formula: 'Cl', name: 'chloride', acid: 'Hydrochloric acid', acidFormula: 'HCl' },
-  Br: { charge: 1, formula: 'Br', name: 'bromide', acid: 'Hydrobromic acid', acidFormula: 'HBr' },
-  I: { charge: 1, formula: 'I', name: 'iodide', acid: 'Hydroiodic acid', acidFormula: 'HI' },
-  S: { charge: 2, formula: 'SO₄', poly: true, name: 'sulfate', acid: 'Sulfuric acid', acidFormula: 'H₂SO₄', atoms: { S: 1, O: 4 } },
-  P: { charge: 3, formula: 'PO₄', poly: true, name: 'phosphate', acid: 'Phosphoric acid', acidFormula: 'H₃PO₄', atoms: { P: 1, O: 4 } },
-  N: { charge: 1, formula: 'NO₃', poly: true, name: 'nitrate', acid: 'Nitric acid', acidFormula: 'HNO₃', atoms: { N: 1, O: 3 } },
-  C: { charge: 2, formula: 'CO₃', poly: true, name: 'carbonate', acid: 'Carbonic acid', acidFormula: 'H₂CO₃', atoms: { C: 1, O: 3 } },
-  O: { charge: 2, formula: 'O', name: 'oxide' },
-  OH: { charge: 1, formula: 'OH', poly: true, name: 'hydroxide', atoms: { O: 1, H: 1 } },
-  S2: { charge: 2, formula: 'S', name: 'sulfide', atoms: { S: 1 } },
-};
-
-// Solubility rules for ionic compounds in water (cation symbol, anion key).
-const ALKALI = new Set(['Li', 'Na', 'K', 'Rb', 'Cs', 'Fr']);
-export function isSoluble(cat, an) {
-  if (ALKALI.has(cat) || an === 'N') return true; // alkali salts and nitrates
-  switch (an) {
-    case 'Cl': case 'Br': case 'I': return !['Ag', 'Pb', 'Tl'].includes(cat);
-    case 'F': return !['Ca', 'Sr', 'Ba', 'Mg', 'Pb', 'La', 'Ce'].includes(cat);
-    case 'S': return !['Ba', 'Sr', 'Pb', 'Ca', 'Ra'].includes(cat);
-    case 'OH': return ['Ba', 'Sr', 'Ca', 'Ra'].includes(cat);
-    case 'C': case 'P': case 'S2': case 'O': return false;
-  }
-  return true;
-}
-
-// Melting / boiling points (°C) of specific compounds. Anything not listed
-// uses its compound type's default. `subl` = sublimes at that temperature.
-export const COMPOUND_PHASE = {
-  // halides
-  'Na-Cl': [801, 1465], 'K-Cl': [770, 1420], 'Li-Cl': [605, 1382], 'Ca-Cl': [772, 1935], 'Mg-Cl': [714, 1412],
-  'Ba-Cl': [962, 1560], 'Cu-Cl': [498, 993], 'Fe-Cl': [306, 315], 'Zn-Cl': [290, 732], 'Ag-Cl': [455, 1547],
-  'Pb-Cl': [501, 950], 'Hg-Cl': [276, 304], 'Al-Cl': [null, 180], 'Sn-Cl': [-33, 114], 'Ti-Cl': [-24, 136.4],
-  'Si-Cl': [-68.7, 57.6], 'P-Cl': [-93.6, 76.1], 'Na-F': [993, 1704], 'Ca-F': [1418, 2533], 'Na-Br': [747, 1390],
-  'K-Br': [734, 1435], 'Na-I': [661, 1304], 'K-I': [681, 1330], 'Ag-Br': [432, 1502], 'Ag-I': [558, 1506],
-  'Si-F': [null, -86], 'S-F': [null, -64], 'C-F': [-183.6, -127.8], 'U-F': [null, 56.5], 'W-F': [2.3, 17.1],
-  'Mo-F': [17.5, 34], 'Xe-F': [null, 114], 'B-F': [-126.8, -100.3], 'Se-F': [null, -46.6], 'Te-F': [null, -38.9],
-  'Cs-Cl': [646, 1297], 'Rb-Cl': [718, 1390], 'Sr-Cl': [874, 1250], 'Ni-Cl': [1001, null], 'Co-Cl': [735, 1049],
-  'Cr-Cl': [1152, 1300], 'Mn-Cl': [654, 1225], 'Cd-Cl': [568, 964], 'Bi-Cl': [227, 447], 'Sb-Cl': [73, 223],
-  'As-Cl': [-16, 130], 'Ge-Cl': [-49.5, 86.5], 'Au-Cl': [254, null], 'Pt-Cl': [581, null],
-  // oxides
-  'O:Ca': [2613, 2850], 'O:Al': [2072, 2977], 'O:Zn': [1975, 2360], 'O:Cu': [1326, null], 'O:Pb': [888, 1477],
-  'O:Ti': [1843, 2972], 'O:Na': [1132, 1950], 'O:Li': [1438, 2600], 'O:K': [740, null], 'O:Ba': [1923, 2000],
-  'O:Sr': [2531, 3200], 'O:Cr': [2435, 4000], 'O:Ni': [1955, null], 'O:Mn': [535, null], 'O:Sn': [1630, 1900],
-  'O:B': [450, 1860], 'O:Mo': [795, 1155], 'O:W': [1473, 1700], 'O:V': [690, 1750], 'O:Zr': [2715, 4300],
-  'O:Ce': [2400, 3500], 'O:U': [1150, null], 'O:Os': [40.6, 129.7], 'O:Re': [220, 360], 'O:Sb': [656, 1425],
-  'O:Bi': [817, 1890], 'O:Ge': [1115, null], 'O:As': [312, 465], 'O:Se': [null, 315], 'O:Th': [3350, 4400],
-  // sulfides
-  'S2:Fe': [1194, null], 'S2:Zn': [1850, null], 'S2:Cu': [1100, null], 'S2:Pb': [1118, null], 'S2:Hg': [580, null],
-  'S2:Ag': [836, null], 'S2:Cd': [1750, null], 'S2:Na': [1176, null],
-};
-export const COMPOUND_DEFAULT_PHASE = { SALT: [800, 1400], OXIDE: [2000, 3000], SULFIDE: [1100, null] };
-
-// Oxides that fall apart when heated: oxide → metal + O₂ (°C).
-export const OXIDE_DECOMPOSE = { Hg: 500, Ag: 280, Au: 160, Pt: 450, Pd: 750 };
-// Carbonates that release CO₂ when heated (°C); alkali carbonates do not.
-export const CARBONATE_DECOMPOSE = { Ca: 825, Mg: 350, Zn: 300, Cu: 290, Fe: 500, Pb: 315, Ba: 1360, Sr: 1268, Mn: 400, Ni: 400, Co: 400, Cd: 357, Ag: 218 };
-// Metal hydroxides that dehydrate to the oxide when heated (°C).
-export const HYDROXIDE_DECOMPOSE = { Cu: 80, Fe: 200, Ni: 230, Co: 168, Zn: 125, Al: 300, Mg: 350, Ca: 512, Pb: 145, Cd: 130, Mn: 300, Cr: 300 };
-// Metal oxides that carbon (or hydrogen) can reduce to the metal when hot.
-export const REDUCIBLE_BY_CARBON = new Set(['Fe', 'Cu', 'Zn', 'Sn', 'Pb', 'Ni', 'Co', 'Cd', 'Ag', 'Hg', 'W', 'Mo', 'Bi', 'Sb', 'Mn', 'Ge', 'As']);
-export const REDUCIBLE_BY_HYDROGEN = new Set(['Cu', 'Fe', 'Ni', 'Co', 'W', 'Mo', 'Ag', 'Pb', 'Sn', 'Bi']);
-
-// Colours of particular compounds; others fall back to generic colours.
-export const COMPOUND_COLOR = {
-  'O:Cu': [30, 26, 24], 'O:Zn': [244, 244, 240], 'O:Al': [246, 246, 246], 'O:Ca': [240, 238, 232], 'O:Ti': [250, 250, 250],
-  'O:Cr': [70, 130, 60], 'O:Mn': [40, 36, 36], 'O:Co': [40, 40, 70], 'O:Ni': [110, 150, 90], 'O:Pb': [232, 180, 60],
-  'O:Hg': [210, 60, 30], 'O:Ag': [60, 40, 30], 'O:V': [230, 140, 30], 'O:U': [50, 60, 40], 'O:Ce': [240, 236, 200],
-  'O:Nd': [190, 170, 200], 'O:Pr': [60, 50, 40], 'O:Bi': [240, 220, 90], 'O:Sb': [240, 240, 240], 'O:Mo': [230, 230, 220],
-  'O:W': [220, 220, 80], 'O:Cd': [120, 60, 40], 'O:Sn': [240, 240, 236], 'O:Os': [240, 236, 200], 'O:Na': [244, 244, 240],
-  'O:K': [240, 240, 200], 'O:Li': [244, 244, 244], 'O:Ba': [240, 240, 240], 'O:Sr': [244, 244, 244], 'O:B': [236, 236, 236],
-  'O:Fe': [150, 70, 40],
-  'S2:Fe': [50, 46, 40], 'S2:Zn': [240, 240, 230], 'S2:Cu': [30, 30, 32], 'S2:Pb': [60, 62, 70], 'S2:Hg': [200, 40, 30],
-  'S2:Cd': [250, 200, 30], 'S2:Ag': [30, 30, 30], 'S2:Sb': [60, 60, 70],
-  'OH:Cu': [70, 140, 220], 'OH:Fe': [170, 90, 40], 'OH:Ni': [120, 200, 110], 'OH:Co': [230, 140, 170], 'OH:Cr': [110, 150, 110],
-  'OH:Mn': [220, 200, 190],
-  'Cu-Cl': [140, 110, 60], 'Cu-S': [230, 236, 236], 'Ni-Cl': [200, 190, 80], 'Co-Cl': [70, 90, 200], 'Fe-Cl': [120, 70, 40],
-  'Cr-Cl': [150, 80, 160], 'Mn-Cl': [230, 180, 200], 'Ag-Cl': [250, 250, 250], 'Ag-Br': [240, 236, 190], 'Ag-I': [240, 230, 140],
-  'Pb-I': [250, 210, 40], 'Hg-I': [220, 50, 40], 'Cu-N': [60, 110, 200], 'Ni-N': [80, 170, 90],
-};
-// Colour that a metal's ions give to water.
-export const ION_COLOR = {
-  Cu: [70, 150, 230], Ni: [80, 190, 110], Co: [230, 110, 150], Fe: [190, 190, 90], Cr: [90, 150, 100], Mn: [236, 196, 210],
-  V: [90, 110, 220], Au: [230, 210, 60], Pt: [220, 180, 60], Pd: [180, 120, 60], Nd: [190, 160, 210], Pr: [140, 200, 120],
-  Er: [230, 170, 190], U: [200, 220, 90], Pu: [140, 90, 160],
+// Standard molar entropy S° (J/mol·K) of each element in its standard state at
+// 25 °C, per mole of the formula used (O₂, Cl₂, P, S, Fe, ...). ΔHf° of an element
+// in its standard state is 0 by definition. Elements not listed default to
+// 45 (solids/liquids) or 170 (gases); they appear in no reactions.
+export const ELEMENT_S0 = {
+  H: 130.68, He: 126.15, Li: 29.12, Be: 9.5, B: 5.9, C: 5.74, N: 191.61, O: 205.15, F: 202.79, Ne: 146.33,
+  Na: 51.3, Mg: 32.67, Al: 28.3, Si: 18.81, P: 41.09, S: 32.07, Cl: 223.08, Ar: 154.85, K: 64.68, Ca: 41.59,
+  Ti: 30.72, V: 28.9, Cr: 23.77, Mn: 32.01, Fe: 27.28, Co: 30.04, Ni: 29.87, Cu: 33.15, Zn: 41.63, Ga: 40.8,
+  Ge: 31.1, As: 35.1, Se: 42.4, Br: 152.21, Kr: 164.08, Rb: 76.78, Sr: 55.0, Zr: 39.0, Mo: 28.7, Ag: 42.55,
+  Cd: 51.8, Sn: 51.18, Sb: 45.7, I: 116.14, Xe: 169.68, Cs: 85.23, Ba: 62.5, W: 32.6, Pt: 41.6, Au: 47.4,
+  Hg: 75.9, Pb: 64.81, Bi: 56.7, U: 50.2, Ra: 71, Rn: 176.2,
 };
 
 // ---------------------------------------------------------------------------

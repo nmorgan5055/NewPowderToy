@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Granule — falling-sand sandbox</title>
-  <meta name="description" content="A falling-sand physics sandbox that runs in your browser: sand, water, fire, lava, electricity and explosions.">
+  <title>Granule — chemistry sandbox</title>
+  <meta name="description" content="A falling-sand chemistry sandbox: all 94 natural elements, compounds built from them, and reactions driven by real thermodynamics and kinetics.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230c0d12'/%3E%3Crect x='2' y='10' width='12' height='4' fill='%23dec480'/%3E%3Crect x='5' y='7' width='6' height='3' fill='%23dec480'/%3E%3Crect x='7' y='3' width='2' height='2' fill='%23ff8c1e'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -41,10 +41,14 @@
   </main>
 
   <section class="palette" aria-label="Elements">
-    <div class="tabs" id="tabs" role="tablist"></div>
+    <div class="tabbar">
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <input type="search" id="search" class="search" placeholder="Search substances (/)" aria-label="Search substances" autocomplete="off" spellcheck="false">
+    </div>
     <div class="items" id="items"></div>
     <div class="footer">
       <label class="brush">Brush <input type="range" id="brush" min="0" max="30" value="4"> <output id="brush-out">4</output></label>
+      <label class="conc" id="conc-wrap" hidden>Concentration <input type="number" id="conc" min="0.001" max="20" step="any" value="1"> mol/L</label>
       <label class="check"><input type="checkbox" id="replace"> Draw over particles</label>
       <div class="info" id="info"></div>
     </div>
@@ -67,38 +71,40 @@
 
   <dialog id="help">
     <form method="dialog">
-      <h2>How to play</h2>
-      <p>Pick an element below and draw on the canvas. Everything has a temperature: things melt, boil, freeze, burn and explode.</p>
+      <h2>How it works</h2>
+      <p>Granule is a chemistry sandbox. Each particle is 1 cm³ of one real substance: an element, a compound built
+        from elements, or water carrying dissolved ions. The empty space is room air (78% N₂, 21% O₂), so things burn and
+        rust the way they do on a bench.</p>
+      <p>Every reaction is a balanced chemical equation. It runs only when it is thermodynamically allowed
+        (ΔG = ΔH − TΔS + RT ln Q &lt; 0, from tabulated ΔHf° and S°), at a rate from Arrhenius kinetics,
+        and releases its real reaction enthalpy. Solutions track concentrations: salts dissolve up to their real
+        solubility, and precipitates form when the ion product exceeds K<sub>sp</sub>.</p>
       <ul>
-        <li><b>Left drag</b> — draw the selected element or tool</li>
-        <li><b>Right drag</b> — erase</li>
-        <li><b>Mouse wheel</b> or <kbd>[</kbd> <kbd>]</kbd> — brush size</li>
-        <li><kbd>Space</kbd> pause · <kbd>F</kbd> step one frame · <kbd>H</kbd> heat view · <kbd>P</kbd> periodic table</li>
-        <li><kbd>-</kbd> <kbd>=</kbd> — slower / faster time</li>
+        <li><b>Left drag</b>: draw the selected substance or tool</li>
+        <li><b>Right drag</b>: erase</li>
+        <li><b>Mouse wheel</b> or <kbd>[</kbd> <kbd>]</kbd>: brush size</li>
+        <li><kbd>Space</kbd> pause · <kbd>F</kbd> step one frame · <kbd>H</kbd> heat view · <kbd>P</kbd> periodic table · <kbd>/</kbd> search</li>
+        <li><kbd>-</kbd> <kbd>=</kbd>: slower / faster time</li>
+        <li>Hover over a particle to see its temperature, and for solutions the pH, ion concentrations and precipitate.</li>
       </ul>
       <h3>Things to try</h3>
       <ul>
-        <li>Drop Caesium or Potassium into water, or leave Caesium out in the air.</li>
-        <li>Put Iron into Copper sulfate solution and watch copper plate out. Copper in Silver nitrate grows silver.</li>
-        <li>Mix Silver nitrate with Brine, or Lead nitrate with Potassium iodide, for a precipitate.</li>
-        <li>Heat Limestone to make quicklime, then add water. Heat Copper oxide next to Carbon to smelt copper.</li>
-        <li>Release Chlorine onto Sodium, or onto Potassium iodide solution. Fluorine attacks almost anything.</li>
-        <li>Pass a spark through Neon, Argon or Xenon. Electrolyse brine with a Battery and Copper wire.</li>
-        <li>Drop Sodium into water. It makes lye and hydrogen, and the hydrogen ignites.</li>
-        <li>Pour Acid onto Baking Soda and watch the CO₂ pool on the floor. Then try lighting a fire in it.</li>
-        <li>Light Thermite with ordinary Fire (it won't light), then with burning Magnesium.</li>
-        <li>Set Oil on fire and pour water on it, then try CO₂ instead.</li>
-        <li>TNT only burns in a fire. Wire a Battery to it with Copper to detonate it.</li>
-        <li>Sprinkle Salt on Ice, leave Iron in Brine, or put Plants in a CO₂-filled box.</li>
-        <li>Use heat view to watch lava cool into stone, or Liquid N₂ freeze CO₂ into dry ice.</li>
+        <li>In the demo, erase the shelf under the sodium, or under the brine above the silver nitrate.</li>
+        <li>Torch the left end of the gunpowder fuse.</li>
+        <li>TNT and nitroglycerin need a detonator: a flame only makes TNT melt and burn. Hit them with the Spark tool.</li>
+        <li>Speed time up to a few hours per second and watch copper plate onto the iron in copper sulfate.</li>
+        <li>Pour hydrochloric acid onto zinc, magnesium, iron and copper and compare (copper does not react).</li>
+        <li>Mix lead nitrate with potassium iodide, barium chloride with sodium sulfate, or bubble CO₂ through limewater.</li>
+        <li>Light thermite with the torch. Heat limestone on a hot plate and then add water to the quicklime.</li>
+        <li>Wire a battery to two copper electrodes in brine to make hydrogen and chlorine.</li>
+        <li>Put radium or radon in a box and run time at days or years per second.</li>
       </ul>
       <h3>Time</h3>
-      <p>Everything runs in real physical time: one particle is 1 cm³, reactions go at measured rates, heat flows
-        with real conductivities and latent heats, and isotopes decay with their real half-lives. Use the
-        <b>Time</b> slider to run from slow motion up to a billion years per second. Things that take hours
-        (rust, slow reactions, radon decay) need a fast time rate to watch.</p>
-      <p class="note">At fast time rates, particles still move at most one cell per frame, so falling and flowing
-        cannot keep up with the clock.</p>
+      <p>Everything runs in physical time: real rates, real heat conduction and latent heats, real half-lives.
+        Use the <b>Time</b> slider to go from slow motion up to a billion years per second.</p>
+      <p class="note">Limits: particles move at most one cell per frame, so at fast time rates falling and flowing lag
+        behind the clock. Fine mixtures (gunpowder, thermite, flash powder) are single species because a 1 cm grid
+        cannot resolve their grains. A few compounds (wood, TNT, nitroglycerin) use estimated thermodynamic data.</p>
       <button class="primary" value="close">Got it</button>
     </form>
   </dialog>
