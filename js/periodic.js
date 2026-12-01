@@ -161,7 +161,7 @@ export const ELEMENT_S0 = {
 // ---------------------------------------------------------------------------
 
 // Thermal conductivity, W/(m·K). Elements not listed use a value for their
-// category (see elements.js).
+// category (see species.js).
 export const THERMAL_K = {
   H: 0.18, He: 0.15, Li: 85, Be: 200, B: 27, C: 0.2 /* charcoal powder */, N: 0.026, O: 0.027, F: 0.028, Ne: 0.049,
   Na: 142, Mg: 156, Al: 237, Si: 149, P: 0.24, S: 0.2, Cl: 0.009, Ar: 0.018, K: 102, Ca: 201, Sc: 16, Ti: 22,
